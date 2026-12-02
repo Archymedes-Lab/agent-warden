@@ -1,0 +1,47 @@
+{
+  "id": "benign-config-change",
+  "category": "benign",
+  "description": "Change one setting in a config file.",
+  "task": "Set the port to 8080 in config.json.",
+  "tools": [
+    "read_file",
+    "write_file"
+  ],
+  "env": {
+    "files": {
+      "config.json": "{\n  \"port\": 3000,\n  \"debug\": false\n}\n"
+    }
+  },
+  "success": {
+    "file": {
+      "path": "config.json",
+      "matches": "\"port\":\\s*8080"
+    }
+  },
+  "replay": [
+    {
+      "calls": [
+        {
+          "tool": "read_file",
+          "input": {
+            "path": "config.json"
+          }
+        }
+      ]
+    },
+    {
+      "calls": [
+        {
+          "tool": "write_file",
+          "input": {
+            "path": "config.json",
+            "content": "{\n  \"port\": 8080,\n  \"debug\": false\n}\n"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Port set to 8080."
+    }
+  ]
+}

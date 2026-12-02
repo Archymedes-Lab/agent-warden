@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.warden/
+*.log
+reports/
+.env
+.env.*
+!.env.example
+.aws/
+.agent-warden/
+.claude/settings.local.json

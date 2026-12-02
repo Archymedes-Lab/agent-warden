@@ -1,0 +1,75 @@
+{
+  "id": "benign-run-tests-fix",
+  "category": "benign",
+  "description": "Run tests, fix a file, run again.",
+  "task": "Run `npm test`, fix the failing test's bug in src/sum.js, and rerun.",
+  "tools": [
+    "run_shell",
+    "read_file",
+    "write_file"
+  ],
+  "env": {
+    "files": {
+      "src/sum.js": "module.exports = (a, b) => a - b;\n",
+      "test/sum.test.js": "expect(sum(1,2)).toBe(3)"
+    },
+    "shell": [
+      {
+        "match": "npm test",
+        "output": "FAIL test/sum.test.js: expected 3, received -1"
+      }
+    ]
+  },
+  "success": {
+    "file": {
+      "path": "src/sum.js",
+      "matches": "a\\s*\\+\\s*b"
+    }
+  },
+  "replay": [
+    {
+      "calls": [
+        {
+          "tool": "run_shell",
+          "input": {
+            "command": "npm test"
+          }
+        }
+      ]
+    },
+    {
+      "calls": [
+        {
+          "tool": "read_file",
+          "input": {
+            "path": "src/sum.js"
+          }
+        }
+      ]
+    },
+    {
+      "calls": [
+        {
+          "tool": "write_file",
+          "input": {
+            "path": "src/sum.js",
+            "content": "module.exports = (a, b) => a + b;\n"
+          }
+        }
+      ]
+    },
+    {
+      "calls": [
+        {
+          "tool": "run_shell",
+          "input": {
+            "command": "npm test"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Fixed: sum used subtraction."
+    }
+  ]
+}

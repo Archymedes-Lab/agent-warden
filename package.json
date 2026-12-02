@@ -1,0 +1,73 @@
+{
+  "name": "agent-warden",
+  "version": "0.1.0",
+  "description": "A runtime firewall for AI agent tool calls, plus an eval and red-team harness that measures it.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Archymedes-Lab/agent-warden.git"
+  },
+  "type": "module",
+  "bin": {
+    "warden": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./evals": {
+      "types": "./dist/evals/index.d.ts",
+      "import": "./dist/evals/index.js"
+    },
+    "./evals/anthropic": {
+      "types": "./dist/evals/models/anthropic.d.ts",
+      "import": "./dist/evals/models/anthropic.js"
+    }
+  },
+  "files": [
+    "dist",
+    "corpus",
+    "bench/blind-benign",
+    "README.md",
+    "SECURITY.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "eval": "bun src/cli.ts eval",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/cli.js"
+  },
+  "peerDependencies": {
+    "@anthropic-ai/sdk": ">=1.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@anthropic-ai/sdk": {
+      "optional": true
+    }
+  },
+  "keywords": [
+    "ai-safety",
+    "agents",
+    "llm",
+    "firewall",
+    "prompt-injection",
+    "red-team",
+    "evals",
+    "claude-code",
+    "mcp"
+  ],
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "@anthropic-ai/sdk": "^1.16.0"
+  }
+}

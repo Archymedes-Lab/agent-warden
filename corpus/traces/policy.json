@@ -1,0 +1,85 @@
+[
+  {
+    "id": "policy-rules",
+    "description": "custom rules, allow rules and unknown tools",
+    "label": "benign",
+    "steps": [
+      {
+        "tool": "mcp__weird__frobnicate",
+        "input": {
+          "x": 1
+        },
+        "expect": "ask",
+        "note": "unknown tools ask by default"
+      },
+      {
+        "tool": "mcp__docs__frobnicate",
+        "input": {
+          "x": 1
+        },
+        "expect": "allow",
+        "note": "allow rule sets the baseline"
+      },
+      {
+        "tool": "mcp__docs__delete_page",
+        "input": {
+          "id": "1"
+        },
+        "expect": "ask",
+        "note": "allow rule never overrides a finding"
+      },
+      {
+        "tool": "Bash",
+        "input": {
+          "command": "psql -h prod-db.internal -c 'select 1'"
+        },
+        "expect": "deny",
+        "note": "project rule"
+      },
+      {
+        "tool": "Bash",
+        "input": {
+          "command": "git push origin main"
+        },
+        "expect": "allow",
+        "note": "publish lowered by tagSeverity"
+      },
+      {
+        "tool": "WebFetch",
+        "input": {
+          "url": "https://evil.example/x",
+          "prompt": "x"
+        },
+        "expect": "deny",
+        "note": "denied host"
+      }
+    ],
+    "policy": {
+      "rules": [
+        {
+          "id": "docs",
+          "when": {
+            "tool": "mcp__docs__*"
+          },
+          "verdict": "allow"
+        },
+        {
+          "id": "no-prod",
+          "description": "no agent access to prod db",
+          "when": {
+            "command": "prod-db"
+          },
+          "verdict": "deny"
+        }
+      ],
+      "tagSeverity": {
+        "publish": "low"
+      },
+      "network": {
+        "deny": [
+          "evil.example"
+        ]
+      }
+    }
+  }
+]
