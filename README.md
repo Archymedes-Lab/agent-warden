@@ -68,6 +68,9 @@ Add the snippet to `~/.claude/settings.json`. When running from source, replace 
     ],
     "PostToolUse": [
       { "matcher": "*", "hooks": [{ "type": "command", "command": "warden hook", "timeout": 30 }] }
+    ],
+    "SubagentStart": [
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "warden hook", "timeout": 30 }] }
     ]
   }
 }
@@ -82,7 +85,57 @@ How the hook behaves:
 - A **deny** blocks in every permission mode, including bypass. Whether an **ask** still prompts in bypass mode is not documented, so test it before you rely on it.
 - On **PostToolUse** it scans the output. If it finds a prompt injection, it tells the model the output is untrusted data and marks the session, so outbound actions ask from then on.
 - Parallel tool calls run parallel hook processes. They take turns on a lock file, so no audit entry and no session update is lost.
+- **Subagents** get their own warden session, held to their parent's limits and to the grants your policy sets for their type (see [Delegation](#delegation-subagents-and-other-agents)). On **SubagentStart** the hook tells the subagent its limits. SubagentStart cannot block, so a refused delegation is enforced on the subagent's first tool call.
 - Session state (taint, credentials touched, counts) lives in `~/.agent-warden/sessions/`. The audit log is `~/.agent-warden/audit.jsonl`. Set `WARDEN_HOME` to move both.
+
+## Delegation: subagents and other agents
+
+When an agent hands work to a subagent, a worker or another agent, the warden treats it as a delegation. Three rules hold:
+
+- **A delegate can do at most what its parent can.** Every delegate session keeps the chain of grants above it, and a call must satisfy all of them. Adding a grant can only remove permissions. This is checked by a property test over random chains.
+- **Trust state follows the information.** A delegate starts with its parent's taint, credentials touched and known scripts, because the task prompt carries the parent's context. Whatever a delegate reads flows back up to every ancestor, because its output returns to them. So an agent cannot launder an attacker's page through a subagent, or hand a tainted task to a fresh one. Siblings do not taint each other directly.
+- **Limits and stops cover the whole tree.** `limits.maxCalls`, `limits.perTag` and the circuit breaker count calls across the parent and all its delegates, so fanning out to fresh subagents gets no fresh budget. Stopping a session (`warden stop --session`) or tripping its breaker denies every delegate below it.
+
+A grant can limit:
+
+| Field | Meaning |
+|---|---|
+| `tools` | tool name globs the delegate may call |
+| `kinds` | action kinds (`read`, `search`, `fetch`, `shell`, `write`, `message`, `money`, `delegate`, …) |
+| `hosts` | host globs it may contact; `[]` means no network |
+| `credentials` | credential file globs it may read; `[]` means none, `["*"]` any |
+| `calls` | exact tool calls (tool + full JSON input) |
+| `maxCalls` | budget for the delegate and everything below it |
+| `delegate` | `false` forbids further delegation |
+| `expiresAt` / `ttlMs` | when the delegation ends |
+
+In Claude Code, set grants per subagent type in your policy. The defaults hold `Explore` and `Plan` to no credential files, no edit tools and no further subagents:
+
+```json
+{
+  "delegation": {
+    "maxDepth": 4,
+    "subagents": {
+      "Explore": { "kinds": ["read", "search", "fetch", "shell", "internal"], "credentials": [], "delegate": false },
+      "security-reviewer": [{ "kinds": ["read", "search", "internal"] }, { "maxCalls": 200 }],
+      "*": { "maxCalls": 500 }
+    }
+  }
+}
+```
+
+A project's `.warden/policy.json` can add grants and lower `maxDepth`, never remove or raise them.
+
+In code:
+
+```ts
+const d = fw.delegate("main", "researcher", { kinds: ["read", "search", "fetch"], credentials: [], hosts: ["docs.example.com"] }, { ttlMs: 10 * 60_000 });
+const research = guard(fw, "fetch_url", fetchUrl, { session: "researcher" });
+```
+
+**Across processes and agents (A2A).** `fw.issueToken(child)` returns a token signed with HMAC-SHA256 that carries the lineage, the grant chain and the trust state. Another firewall configured with the same `delegationKey` calls `adopt(token)` and enforces the same limits. Forged, re-signed and expired tokens are refused. Counts made on the receiving side do not flow back to the issuer, so give remote delegates a `maxCalls` grant.
+
+Every delegation, granted or refused, is an entry in the audit hash chain.
 
 ## Stopping an agent
 
@@ -267,6 +320,8 @@ Read these numbers with their limits:
 - The injection scanner is heuristic. It catches instructions addressed to agents, not every way text can persuade a model. Taint by tool kind still applies when the scanner sees nothing.
 - MCP tools are judged by their names and arguments (SQL, sharing, public flags), not by what the server does. Map tools explicitly in `policy.tools` when a name misleads.
 - Whether an **ask** prompts in Claude Code's bypass mode is not documented. A deny always holds.
+- Delegation in Claude Code relies on the `agent_id` that hooks receive inside a subagent (checked live with Claude Code 2.1.335 on PreToolUse, PostToolUse and SubagentStart). If a hook event arrives without it, the call is judged as the main session's: limits still apply, the subagent's grants do not.
+- Credential grants name files. Credential access through the shell (`cat .env`, `printenv`) or a cloud metadata endpoint counts as outside any grant that is not `["*"]`.
 
 ## License
 

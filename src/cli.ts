@@ -164,6 +164,7 @@ async function main(): Promise<number> {
         if (s.tripped) {
           s.tripped = undefined;
           s.denies = 0;
+          s.subtree.denies = 0;
           store.set(id, s);
           console.log(`reset circuit breaker for ${id}`);
         }
@@ -200,6 +201,7 @@ async function main(): Promise<number> {
             hooks: {
               PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: `${runner} hook`, timeout: 30, onFailure: "block" }] }],
               PostToolUse: [{ matcher: "*", hooks: [{ type: "command", command: `${runner} hook`, timeout: 30 }] }],
+              SubagentStart: [{ matcher: "*", hooks: [{ type: "command", command: `${runner} hook`, timeout: 30 }] }],
             },
           },
           null,

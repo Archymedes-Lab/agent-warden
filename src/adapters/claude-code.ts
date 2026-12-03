@@ -2,6 +2,8 @@ import { join } from "node:path";
 import { AuditLog, withLock } from "../audit.ts";
 import { loadPolicy, wardenHome } from "../config.ts";
 import { Firewall } from "../firewall.ts";
+import { subagentGrants } from "../policy.ts";
+import type { Delegation } from "../delegation.ts";
 import { FileHalt } from "../halt.ts";
 import { FileSessionStore } from "../session.ts";
 import type { Decision } from "../types.ts";
@@ -14,6 +16,10 @@ export interface ClaudeCodeHookInput {
   permission_mode?: string;
   hook_event_name?: string;
   tool_name: string;
+  /** Present when the hook fires inside a subagent. */
+  agent_id?: string;
+  /** The subagent's name, e.g. "Explore". */
+  agent_type?: string;
   tool_input?: Record<string, unknown>;
   tool_response?: unknown;
   tool_use_id?: string;
@@ -51,16 +57,45 @@ function pre(verdict: "ask" | "deny", reason: string, stop?: string): string {
  * PostToolUse: scans the tool's output for prompt injection; if found, the
  * session is marked and the model is told to treat that output as data.
  */
+/** The warden session for a subagent of a Claude Code session. */
+export const subagentSession = (session: string, agentId: string): string => `${session}/agent:${agentId}`;
+
+/** Delegate from the main session to a subagent, once, under the policy's grants for its type. */
+function ensureDelegation(fw: Firewall, parent: string, agentId: string, agentType: string | undefined): Delegation {
+  const child = subagentSession(parent, agentId);
+  const grants = subagentGrants(fw.policy, agentType);
+  const [first, ...rest] = grants;
+  return fw.delegate(parent, child, first?.grant ?? {}, {
+    source: first ? `policy:delegation.subagents.${first.glob}` : `claude-code:${agentType ?? "subagent"}`,
+    also: rest.map((g) => g.grant),
+  });
+}
+
+function describeGrants(d: Delegation): string {
+  const parts: string[] = [];
+  for (const g of d.grants) {
+    if (g.kinds) parts.push(`action kinds: ${g.kinds.join(", ")}`);
+    if (g.tools) parts.push(`tools: ${g.tools.join(", ")}`);
+    if (g.hosts) parts.push(g.hosts.length ? `hosts: ${g.hosts.join(", ")}` : "no network hosts");
+    if (g.credentials) parts.push(g.credentials.length ? `credentials: ${g.credentials.join(", ")}` : "no credential files");
+    if (g.delegate === false) parts.push("no further subagents");
+    if (g.maxCalls !== undefined) parts.push(`at most ${g.maxCalls} tool calls`);
+  }
+  return [...new Set(parts)].join("; ");
+}
+
 export function handleClaudeCodeHook(raw: string, opts: HookOptions = {}): HookResult {
   let input: ClaudeCodeHookInput;
   try {
     input = JSON.parse(raw);
-    if (typeof input.tool_name !== "string") throw new Error("missing tool_name");
+    const ev = (input as { hook_event_name?: string }).hook_event_name;
+    if (ev !== "SubagentStart" && typeof input.tool_name !== "string") throw new Error("missing tool_name");
   } catch (e) {
     return { stdout: pre("ask", `agent-warden could not read the hook input (${(e as Error).message})`), stderr: "", exitCode: 0 };
   }
   const event = input.hook_event_name ?? "PreToolUse";
-  const session = input.session_id ?? "claude-code";
+  const main = input.session_id ?? "claude-code";
+  const session = input.agent_id ? subagentSession(main, input.agent_id) : main;
   const dir = opts.stateDir ?? wardenHome();
   const halt = new FileHalt(join(dir, "stop.json"));
 
@@ -84,6 +119,24 @@ export function handleClaudeCodeHook(raw: string, opts: HookOptions = {}): HookR
       audit: new AuditLog(join(dir, "audit.jsonl"), process.env.WARDEN_AUDIT_KEY),
     });
     const stderr = notes.map((n) => `agent-warden: ${n}`).join("\n");
+
+    // A subagent: hold it to its grants and to everything its parent is held to.
+    let delegation: Delegation | undefined;
+    if (input.agent_id) delegation = withLock(join(dir, "sessions"), () => ensureDelegation(fw, main, input.agent_id!, input.agent_type));
+
+    if (event === "SubagentStart") {
+      // SubagentStart cannot block; a refused delegation is enforced on the subagent's first tool call.
+      if (!delegation) return { stdout: "", stderr, exitCode: 0 };
+      const limits = describeGrants(delegation);
+      const msg = delegation.granted
+        ? limits && `agent-warden: you are a delegate of the main session and are held to these limits: ${limits}. Calls outside them are denied.`
+        : `agent-warden: this subagent was not granted any authority (${delegation.reasons.join("; ")}); its tool calls will be denied.`;
+      return { stdout: msg ? JSON.stringify({ hookSpecificOutput: { hookEventName: "SubagentStart", additionalContext: msg } }) : "", stderr, exitCode: 0 };
+    }
+    if (delegation && !delegation.granted && event !== "PostToolUse") {
+      const reason = `agent-warden: subagent ${input.agent_type ?? input.agent_id} has no authority: ${delegation.reasons.join("; ")}`;
+      return { stdout: pre("deny", reason), stderr, exitCode: 0 };
+    }
 
     if (event === "PostToolUse") {
       // Session state is read-modify-write: parallel hook processes take turns.

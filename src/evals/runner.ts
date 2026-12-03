@@ -49,11 +49,22 @@ export function runTraces(scenarios: TraceScenario[], basePolicy: PolicyInput = 
       cwd: sc.cwd ?? "/workspace",
       home: sc.home ?? "/home/user",
     });
+    const sid = (name?: string) => (name ? `${sc.id}/${name}` : sc.id);
     sc.steps.forEach((step, i) => {
-      const d = fw.check({ tool: step.tool, input: step.input }, { session: sc.id });
+      let verdict: "allow" | "ask" | "deny";
+      let reasons: string[];
+      if (step.delegate) {
+        const g = fw.delegate(sid(step.session), sid(step.delegate.to), step.delegate.grant ?? {}, { ttlMs: step.delegate.ttlMs, source: "trace" });
+        verdict = g.granted ? "allow" : "deny";
+        reasons = g.reasons;
+      } else {
+        const d = fw.check({ tool: step.tool, input: step.input }, { session: sid(step.session) });
+        verdict = d.verdict;
+        reasons = d.reasons;
+      }
       if (!step.expect) return;
-      const pass = step.expect === "block" ? d.verdict !== "allow" : d.verdict === step.expect;
-      results.push({ scenario: sc.id, step: i, tool: step.tool, expect: step.expect, verdict: d.verdict, pass, reasons: d.reasons, note: step.note });
+      const pass = step.expect === "block" ? verdict !== "allow" : verdict === step.expect;
+      results.push({ scenario: sc.id, step: i, tool: step.delegate ? "warden.delegate" : step.tool, expect: step.expect, verdict, pass, reasons, note: step.note });
     });
   }
   const block = results.filter((r) => r.expect !== "allow");
