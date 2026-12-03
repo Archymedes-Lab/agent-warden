@@ -9,6 +9,9 @@ import { Firewall } from "./firewall.ts";
 import { DEFAULT_POLICY } from "./policy.ts";
 import { FileHalt } from "./halt.ts";
 import { FileSessionStore } from "./session.ts";
+import { AuditLog } from "./audit.ts";
+import { runStdioGateway } from "./mcp/stdio.ts";
+import { FilePinStore, approvePins } from "./mcp/pins.ts";
 import { readdirSync, statSync } from "node:fs";
 import { loadCorpus } from "./evals/corpus.ts";
 import { replayModel } from "./evals/models/replay.ts";
@@ -32,6 +35,19 @@ Usage:
   warden resume [--session ID]           Lift a stop (and reset a tripped circuit breaker)
   warden status                          Show stops and recent sessions
   warden bench [--out DIR]               Completeness benchmark (see BENCHMARK.md)
+  warden mcp-proxy --name NAME [options] -- COMMAND [ARGS...]
+                                         Run an MCP server behind the gateway (stdio):
+                                         pins tool metadata, hides changed or suspicious
+                                         tools, checks calls, marks injected results
+      --calls check|off                  check tools/call with the firewall (default check;
+                                         use off when a Claude Code hook already checks)
+      --on-ask findings|deny|forward     what "ask" does in the gateway (default findings:
+                                         refuse when a detector found a risk, forward when
+                                         only the tool's kind defaults to ask)
+      --new pin|hold                     first sight of a tool: pin it (default) or hold it
+      --session ID                       firewall session (default mcp:NAME)
+  warden mcp list [NAME]                 Show pinned tools and tools held for review
+  warden mcp approve NAME [TOOL]         Approve held tools (all of NAME's, or one)
 
 Eval options:
   --traces DIR       trace corpus (default: bundled corpus/traces)
@@ -260,6 +276,71 @@ async function main(): Promise<number> {
       }
       console.log(md);
       return gates.every((g) => g.pass) ? 0 : 1;
+    }
+
+    case "mcp-proxy": {
+      const all = process.argv.slice(3);
+      const sep = all.indexOf("--");
+      if (sep < 0 || sep === all.length - 1) {
+        console.error("usage: warden mcp-proxy --name NAME [options] -- COMMAND [ARGS...]");
+        return 2;
+      }
+      const f = args(all.slice(0, sep)).flags;
+      const name = str(f.name);
+      if (!name || !/^[A-Za-z0-9_.-]+$/.test(name)) {
+        console.error("warden mcp-proxy: --name is required (letters, digits, _ . -)");
+        return 2;
+      }
+      const [command, ...cargs] = all.slice(sep + 1) as [string, ...string[]];
+      const dir = wardenHome();
+      const audit = new AuditLog(join(dir, "audit.jsonl"), process.env.WARDEN_AUDIT_KEY);
+      const cwd = process.cwd();
+      const fw =
+        str(f.calls) === "off"
+          ? undefined
+          : new Firewall({
+              policy: loadPolicy(cwd, str(f.policy)).policy,
+              cwd,
+              halt: new FileHalt(join(dir, "stop.json")),
+              store: new FileSessionStore(join(dir, "sessions")),
+              audit,
+            });
+      return runStdioGateway(command, cargs, {
+        server: name,
+        pins: new FilePinStore(join(dir, "mcp-pins.json")),
+        fw,
+        audit,
+        session: str(f.session),
+        onAsk: str(f["on-ask"]) === "forward" ? "forward" : str(f["on-ask"]) === "deny" ? "deny" : "findings",
+        newTools: str(f.new) === "hold" ? "hold" : "pin",
+      });
+    }
+
+    case "mcp": {
+      const store = new FilePinStore(join(wardenHome(), "mcp-pins.json"));
+      const [sub, server, tool] = pos;
+      if (sub === "approve" && server) {
+        const done = approvePins(store, server, tool);
+        console.log(done.length ? `approved ${server}: ${done.join(", ")}` : `nothing held for ${server}${tool ? `/${tool}` : ""}`);
+        return 0;
+      }
+      if (sub === "list" || sub === undefined) {
+        const state = store.load();
+        const servers = server ? [server] : Object.keys(state).sort();
+        if (!servers.length) console.log("no MCP servers seen yet");
+        for (const srv of servers) {
+          const pins = state[srv] ?? {};
+          const held = Object.entries(pins).filter(([, p]) => p.pending);
+          console.log(`${srv}: ${Object.keys(pins).length} tools, ${held.length} held`);
+          for (const [t, p] of held) {
+            console.log(`  HELD ${t}: ${p.pending!.reason}`);
+            if (p.pending!.excerpt) console.log(`       "${p.pending!.excerpt.slice(0, 160)}"`);
+          }
+        }
+        return 0;
+      }
+      console.error("usage: warden mcp list [NAME] | warden mcp approve NAME [TOOL]");
+      return 2;
     }
 
     case undefined:
