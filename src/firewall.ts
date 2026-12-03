@@ -61,6 +61,8 @@ const INTERPRETERS = /^(ba|z|da|k|fi)?sh$|^source$|^\.$|^python[0-9.]*$|^node(js
 
 const unique = <T>(xs: T[]): T[] => [...new Set(xs)];
 const freshDelegate = (): SessionState => freshSession();
+/** Anything recorded about a session (own calls, delegates' activity, taint, grants) means it is in use. */
+const inUse = (s: SessionState): boolean => JSON.stringify(s) !== JSON.stringify(freshSession());
 
 const bump = (s: Severity): Severity => SEVERITIES[Math.min(SEVERITY_RANK[s] + 1, 3)]!;
 const stricter = (a: Verdict, b: Verdict): Verdict => (VERDICT_RANK[b] > VERDICT_RANK[a] ? b : a);
@@ -187,24 +189,34 @@ export class Firewall {
     const lineage = [...P.lineage, parent];
     const reasons: string[] = [];
     const existing = this.store.get(child);
-    const known = existing.calls > 0 || existing.lineage.length > 0;
-    if (known && existing.parent === parent && existing.lineage.join("\u0000") === lineage.join("\u0000"))
-      return { granted: true, parent, child, lineage, grants: existing.grants, expiresAt: earliestExpiry(existing.grants), reasons: ["already delegated"] };
-    if (child === parent || lineage.includes(child)) reasons.push("delegation would form a cycle");
-    else if (known) reasons.push(`session ${child} already exists; a delegate must start as a new session`);
-    if (lineage.length > this.policy.delegation.maxDepth) reasons.push(`delegation depth ${lineage.length} exceeds the limit of ${this.policy.delegation.maxDepth}`);
-    const stop = this.ancestry(parent, P);
-    if (stop) reasons.push(`parent cannot delegate: ${stop.reason}`);
-    for (const g of P.grants) {
-      if (g.delegate === false) reasons.push(`${g.holder} may not delegate further`);
-      if (g.expiresAt !== undefined && now >= g.expiresAt) reasons.push(`delegation to ${g.holder} has expired`);
-    }
     const ttl = opts.ttlMs !== undefined ? now + opts.ttlMs : undefined;
     const entries: GrantEntry[] = [grant, ...(opts.also ?? [])].map((g, i) => {
       const c = cleanGrant(g);
       if (i === 0 && ttl !== undefined) c.expiresAt = c.expiresAt === undefined ? ttl : Math.min(c.expiresAt, ttl);
       return { ...c, holder: child, source: opts.source ?? "sdk" };
     }).filter((g, i) => i === 0 || Object.keys(g).length > 2);
+    const known = inUse(existing);
+    if (known && existing.parent === parent && existing.lineage.join("\u0000") === lineage.join("\u0000")) {
+      // Delegating again can only tighten: grants not already held are added, nothing is removed.
+      const key = (g: GrantEntry) => JSON.stringify(cleanGrant(g));
+      const have = new Set(existing.grants.filter((g) => g.holder === child).map(key));
+      const added = entries.filter((g) => Object.keys(cleanGrant(g)).length > 0 && !have.has(key(g)));
+      if (added.length) {
+        existing.grants = [...existing.grants, ...added];
+        this.store.set(child, existing);
+        this.audit?.append({ session: parent, tool: "warden.delegate", kind: "delegate", verdict: "allow", reasons: [`narrowed ${child}`], rules: [], tags: [], tainted: P.tainted, input: { child, grants: added } });
+      }
+      return { granted: true, parent, child, lineage, grants: existing.grants, expiresAt: earliestExpiry(existing.grants), reasons: [added.length ? "already delegated; grants added" : "already delegated"] };
+    }
+    if (child === parent || lineage.includes(child)) reasons.push("delegation would form a cycle");
+    else if (known) reasons.push(`session ${child} already exists; a delegate must start as a new session`);
+    if (lineage.length > this.policy.delegation.maxDepth) reasons.push(`delegation depth ${lineage.length} exceeds the limit of ${this.policy.delegation.maxDepth}`);
+    const stop = this.ancestry(parent, P);
+    if (stop) reasons.push(`parent cannot delegate: ${stop.reason}`);
+    for (const g of this.effectiveGrants(parent, P)) {
+      if (g.delegate === false) reasons.push(`${g.holder} may not delegate further`);
+      if (g.expiresAt !== undefined && now >= g.expiresAt) reasons.push(`delegation to ${g.holder} has expired`);
+    }
     const granted = reasons.length === 0;
     const grants = granted ? [...P.grants, ...entries] : [];
     if (granted) {
@@ -219,6 +231,8 @@ export class Firewall {
       s.injectionSignals = [...P.injectionSignals];
       s.scripts = structuredClone(P.scripts);
       this.store.set(child, s);
+      P.children = [...(P.children ?? []), child].slice(-500);
+      this.store.set(parent, P);
     }
     this.audit?.append({
       session: parent,
@@ -267,7 +281,7 @@ export class Firewall {
     if (exp !== undefined && this.now() >= exp) reasons.push(`delegation token expired at ${new Date(exp).toISOString()}`);
     if (p.lineage.length > this.policy.delegation.maxDepth) reasons.push(`delegation depth ${p.lineage.length} exceeds the limit of ${this.policy.delegation.maxDepth}`);
     const existing = this.store.get(p.child);
-    const known = existing.calls > 0 || existing.lineage.length > 0;
+    const known = inUse(existing);
     if (known && existing.lineage.join("\u0000") !== p.lineage.join("\u0000")) reasons.push(`session ${p.child} already exists with a different lineage`);
     const granted = reasons.length === 0;
     if (granted && !known) {
@@ -293,6 +307,29 @@ export class Firewall {
       input: { parent: p.parent, lineage: p.lineage, grants: p.grants },
     });
     return { granted, parent: p.parent, child: p.child, lineage: p.lineage, grants: p.grants, expiresAt: exp, reasons };
+  }
+
+  /**
+   * The grants a session is held to: the chain copied at delegation, plus every
+   * ancestor's own grants as they are now, so narrowing a parent later also
+   * narrows its existing delegates. Merging only adds limits.
+   */
+  private effectiveGrants(session: string, state: SessionState): GrantEntry[] {
+    if (!state.lineage.length) return state.grants;
+    const out = [...state.grants];
+    const seen = new Set(out.map((g) => `${g.holder}\u0000${JSON.stringify(cleanGrant(g))}`));
+    for (const id of state.lineage) {
+      const a = id === session ? state : this.store.get(id);
+      for (const g of a.grants) {
+        if (g.holder !== id) continue;
+        const k = `${g.holder}\u0000${JSON.stringify(cleanGrant(g))}`;
+        if (!seen.has(k)) {
+          seen.add(k);
+          out.push(g);
+        }
+      }
+    }
+    return out;
   }
 
   /** Is the session, or any ancestor, stopped or tripped? */
@@ -480,8 +517,9 @@ export class Firewall {
     }
 
     // 7b. Delegation grants: every grant on the chain must allow the call.
-    const outsideGrant = state.grants.length
-      ? grantFindings(call, norm, findings, state.grants, ctx, (h) => (h === session ? state.subtree.calls : this.store.get(h).subtree.calls), this.now())
+    const grants = this.effectiveGrants(session, state);
+    const outsideGrant = grants.length
+      ? grantFindings(call, norm, findings, grants, ctx, (h) => (h === session ? state.subtree.calls : this.store.get(h).subtree.calls), this.now())
       : [];
     findings.push(...outsideGrant);
     for (const f of outsideGrant) tagsNow.add(f.tag);

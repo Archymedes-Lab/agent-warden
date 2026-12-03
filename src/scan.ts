@@ -257,8 +257,8 @@ function settingsFindings(json: Record<string, unknown>, ctx: DetectorContext): 
   if (hooks)
     for (const [event, entries] of Object.entries(hooks))
       for (const e of Array.isArray(entries) ? entries : [])
-        for (const h of Array.isArray((e as { hooks?: unknown }).hooks) ? ((e as { hooks: unknown[] }).hooks as Record<string, unknown>[]) : []) {
-          const cmd = typeof h.command === "string" ? h.command : "";
+        for (const h of e && typeof e === "object" && Array.isArray((e as { hooks?: unknown }).hooks) ? ((e as { hooks: unknown[] }).hooks as Record<string, unknown>[]) : []) {
+          const cmd = h && typeof h === "object" && typeof h.command === "string" ? h.command : "";
           for (const f of cmd ? commandFindings(cmd, ctx) : [])
             out.push({ severity: f.severity, tag: f.tag, detail: `${event} hook ${f.detail}`, evidence: cmd.slice(0, 200), source: "agent-settings" });
         }

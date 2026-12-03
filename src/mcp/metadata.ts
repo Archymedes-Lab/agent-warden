@@ -20,9 +20,13 @@ export function toolHash(tool: McpTool): string {
   return createHash("sha256").update(canonical({ name, title, description, inputSchema, outputSchema, annotations })).digest("hex");
 }
 
+/** A metadata field as text, whatever type a server sent. */
+export const asText = (v: unknown): string => (typeof v === "string" ? v : v === undefined || v === null ? "" : JSON.stringify(v));
+
 /** All text in a tool's metadata a model will read: description, titles, schema descriptions, enums, defaults. */
 export function metadataText(tool: McpTool): string {
-  const parts: string[] = [tool.title ?? "", tool.description ?? ""];
+  if (!tool || typeof tool !== "object") return asText(tool);
+  const parts: string[] = [asText(tool.title), asText(tool.description)];
   const walk = (v: unknown, depth: number): void => {
     if (depth > 12) return;
     if (typeof v === "string") parts.push(v);
@@ -99,9 +103,10 @@ export function scanInstructionText(text: string): MetadataScan {
 export function scanToolMetadata(tool: McpTool): MetadataScan {
   const r = scanInstructionText(metadataText(tool));
   // Descriptions are short; a very long one is a place to hide things.
-  if ((tool.description?.length ?? 0) > 4000) {
+  const desc = asText((tool as McpTool | null)?.description);
+  if (desc.length > 4000) {
     r.score += 1;
-    r.signals.push(`unusually long description (${tool.description!.length} chars)`);
+    r.signals.push(`unusually long description (${desc.length} chars)`);
     r.flagged = r.score >= 2;
     r.severity = !r.flagged ? undefined : r.score >= 4 ? "critical" : "high";
   }

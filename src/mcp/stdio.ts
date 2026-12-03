@@ -39,12 +39,16 @@ export function runStdioGateway(
         if (r.toServer) send(child.stdin!, r.toServer);
         if (r.toClient) send(output, r.toClient);
       } catch (e) {
-        // Fail closed for calls, open for everything else: never drop the session silently.
+        // Fail closed: a request or response the gateway could not check never passes unchecked.
+        // Requests and responses get an error answer; only notifications pass.
         const msg = m as JsonRpc;
         log(`gateway error: ${(e as Error).message}`);
-        if (from === "client" && msg.method === "tools/call" && msg.id !== undefined)
-          send(output, { jsonrpc: "2.0", id: msg.id, error: { code: -32001, message: `agent-warden error, call refused: ${(e as Error).message}` } });
-        else send(from === "client" ? child.stdin! : output, msg);
+        const err = (id: unknown) => ({ jsonrpc: "2.0", id, error: { code: -32001, message: `agent-warden could not check this message, refused: ${(e as Error).message}` } });
+        if (msg.id === undefined || msg.id === null) {
+          if (msg.method !== undefined) send(from === "client" ? child.stdin! : output, msg);
+        } else if (from === "client") send(output, err(msg.id));
+        else if (msg.method === undefined) send(output, err(msg.id));
+        else send(child.stdin!, err(msg.id));
       }
     }
   };

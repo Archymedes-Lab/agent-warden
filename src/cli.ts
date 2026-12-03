@@ -9,7 +9,7 @@ import { Firewall } from "./firewall.ts";
 import { DEFAULT_POLICY } from "./policy.ts";
 import { FileHalt } from "./halt.ts";
 import { FileSessionStore } from "./session.ts";
-import { AuditLog } from "./audit.ts";
+import { AuditLog, withLock } from "./audit.ts";
 import { runStdioGateway } from "./mcp/stdio.ts";
 import { FilePinStore, approvePins } from "./mcp/pins.ts";
 import { scanPaths } from "./scan.ts";
@@ -319,6 +319,8 @@ async function main(): Promise<number> {
         session: str(f.session),
         onAsk: str(f["on-ask"]) === "forward" ? "forward" : str(f["on-ask"]) === "deny" ? "deny" : "findings",
         newTools: str(f.new) === "hold" ? "hold" : "pin",
+        // The same lock the hook takes: gateway calls and hook calls may share sessions.
+        lock: (fn) => withLock(join(dir, "sessions"), fn),
       });
     }
 

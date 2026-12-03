@@ -42,11 +42,22 @@ export class MemoryPinStore implements PinStore {
 export class FilePinStore implements PinStore {
   constructor(readonly path: string) {}
   load(): PinState {
+    let text: string;
     try {
-      return JSON.parse(readFileSync(this.path, "utf8")) as PinState;
-    } catch {
-      return {};
+      text = readFileSync(this.path, "utf8");
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return {};
+      throw e;
     }
+    // A corrupt pin file must not reset trust (every tool would be pinned again on first sight).
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw new Error(`MCP pin file is corrupt (${this.path}); fix or remove it after reviewing your servers`);
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error(`MCP pin file is corrupt (${this.path})`);
+    return parsed as PinState;
   }
   save(state: PinState): void {
     mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
