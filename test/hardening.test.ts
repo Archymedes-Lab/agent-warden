@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { withLock } from "../src/audit.ts";
 import { commandVariants, FileHalt, Firewall, handleClaudeCodeHook, MemoryHalt, scanForInjection, verifyAudit } from "../src/index.ts";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "warden-hard-"));
@@ -188,4 +189,35 @@ describe("environment dumps", () => {
     "%s stays allowed",
     (c) => expect(verdict(c)).toBe("allow"),
   );
+});
+
+describe("lock takeover", () => {
+  const lockOf = (dir: string) => join(dir, "x.lock");
+  const old = (p: string, s: number) => utimesSync(p, new Date(Date.now() - s * 1000), new Date(Date.now() - s * 1000));
+
+  test("a live holder keeps its lock however old the file looks (clock jumps)", () => {
+    const dir = tmp();
+    writeFileSync(lockOf(dir), `${process.ppid} 0\n`);
+    old(lockOf(dir), 3600);
+    expect(() => withLock(join(dir, "x"), () => 1, 300)).toThrow("locked");
+    expect(existsSync(lockOf(dir))).toBe(true);
+  });
+
+  test("a dead holder's lock is taken over", async () => {
+    const dir = tmp();
+    const p = Bun.spawn(["true"]);
+    await p.exited;
+    writeFileSync(lockOf(dir), `${p.pid} 0\n`);
+    old(lockOf(dir), 1);
+    expect(withLock(join(dir, "x"), () => 42, 2000)).toBe(42);
+  });
+
+  test("an empty lock file is respected briefly, then taken over", () => {
+    const dir = tmp();
+    writeFileSync(lockOf(dir), "");
+    old(lockOf(dir), 5);
+    expect(() => withLock(join(dir, "x"), () => 1, 300)).toThrow("locked");
+    old(lockOf(dir), 120);
+    expect(withLock(join(dir, "x"), () => 7, 2000)).toBe(7);
+  });
 });

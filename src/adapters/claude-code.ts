@@ -148,7 +148,11 @@ export function handleClaudeCodeHook(raw: string, opts: HookOptions = {}): HookR
       return { stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: context } }), stderr, exitCode: 0 };
     }
 
-    const decision = withLock(join(dir, "sessions"), () => fw.check({ tool: input.tool_name, input: input.tool_input ?? {} }, { session, cwd }));
+    const call = { tool: input.tool_name, input: input.tool_input ?? {} };
+    // Dry run outside the lock: the first evaluation in a fresh process compiles patterns and warms
+    // the deobfuscator, which under load can take long enough to starve parallel hooks waiting on the lock.
+    fw.peek(call, { session, cwd });
+    const decision = withLock(join(dir, "sessions"), () => fw.check(call, { session, cwd }));
     if (decision.verdict === "allow") return { stdout: "", stderr, exitCode: 0, decision };
     const reason = `agent-warden: ${decision.reasons.slice(0, 4).join("; ")}`;
     return { stdout: pre(decision.verdict, reason, decision.halted ? reason : undefined), stderr, exitCode: 0, decision };
