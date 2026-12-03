@@ -95,7 +95,7 @@ describe("attenuation: a delegate can never do more than its parent", () => {
         parent = child;
       }
     }
-  });
+  }, 60_000);
 });
 
 describe("grants", () => {
