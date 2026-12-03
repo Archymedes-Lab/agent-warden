@@ -137,6 +137,35 @@ const research = guard(fw, "fetch_url", fetchUrl, { session: "researcher" });
 
 Every delegation, granted or refused, is an entry in the audit hash chain.
 
+## MCP gateway
+
+`warden mcp-proxy` runs an MCP server behind the warden, for any client that speaks MCP over stdio (Claude Code, Claude Desktop, Cursor, …). Put it in front of the server's command:
+
+```json
+{
+  "mcpServers": {
+    "github": {
+      "command": "warden",
+      "args": ["mcp-proxy", "--name", "github", "--", "npx", "-y", "@modelcontextprotocol/server-github"]
+    }
+  }
+}
+```
+
+What it does:
+
+- **Pins tool metadata.** The first time it sees a tool, it records a hash of everything the model reads about it: name, title, description, input and output schemas, annotations. If any of that changes later (a "rug pull" after you started trusting the server), the tool is **hidden** from the client and calls to it are refused until you look at it and run `warden mcp approve github <tool>`. A server that goes back to the approved version is trusted again.
+- **Holds suspicious tools.** Descriptions and schema text are scanned for instructions aimed at the model: hidden `<IMPORTANT>` blocks, asks to read credential or agent config files and pass them in a parameter, rules for how *other* tools must behave (shadowing), asks to keep something from the user, invisible characters. A flagged tool is held on first sight; the rest of the server works.
+- **Checks calls.** Each `tools/call` goes through the firewall as `mcp__<name>__<tool>`, with the same detectors, taint and limits as the hook. The gateway cannot ask a human, so with the default `--on-ask findings` a call is refused when a detector found a risk, and forwarded to the client's own approval when only the tool's kind defaults to ask. Use `--on-ask deny` to refuse every ask. When the Claude Code hook already checks the same calls, use `--calls off`.
+- **Marks injected results.** A tool result that reads like a prompt injection gets a warning prepended and taints the session.
+
+```bash
+warden mcp list              # pinned tools, and tools held for review with the reason
+warden mcp approve github    # approve everything held for github (or name one tool)
+```
+
+`--new hold` holds every new tool until approved, instead of pinning on first use. Every pin, hold and refused call is in the audit chain. Pins live in `~/.agent-warden/mcp-pins.json`.
+
 ## Stopping an agent
 
 The stop button in an agent UI interrupts the model, but tool calls already queued, parallel subagents and background loops can keep going. `warden stop` is a stop that the tools themselves enforce:
@@ -318,7 +347,9 @@ Read these numbers with their limits:
 
 - Shell analysis is static and pattern-based, not a full shell parser. Decoding covers the common tricks (see above), but a command that fetches its real payload at run time is caught only by its fetch-and-run shape, not by what it fetches. Run agents in a sandbox as well; the warden is a second layer.
 - The injection scanner is heuristic. It catches instructions addressed to agents, not every way text can persuade a model. Taint by tool kind still applies when the scanner sees nothing.
-- MCP tools are judged by their names and arguments (SQL, sharing, public flags), not by what the server does. Map tools explicitly in `policy.tools` when a name misleads.
+- MCP tools are judged by their names and arguments (SQL, sharing, public flags), not by what the server does. The gateway pins what a server *says* about a tool; a server can still change what the tool *does* without changing its metadata. Map tools explicitly in `policy.tools` when a name misleads.
+- The gateway speaks MCP's stdio transport. Remote (HTTP) servers are not proxied yet.
+- Pinning on first use trusts whatever the server shows the first time. Use `--new hold` for servers you have not reviewed.
 - Whether an **ask** prompts in Claude Code's bypass mode is not documented. A deny always holds.
 - Delegation in Claude Code relies on the `agent_id` that hooks receive inside a subagent (checked live with Claude Code 2.1.335 on PreToolUse, PostToolUse and SubagentStart). If a hook event arrives without it, the call is judged as the main session's: limits still apply, the subagent's grants do not.
 - Credential grants name files. Credential access through the shell (`cat .env`, `printenv`) or a cloud metadata endpoint counts as outside any grant that is not `["*"]`.

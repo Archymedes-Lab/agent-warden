@@ -23,3 +23,7 @@ export { loadPolicy, wardenHome } from "./config.ts";
 export { FileHalt, MemoryHalt, type HaltSource, type HaltState, type Halted } from "./halt.ts";
 export { scanForInjection, type InjectionScan } from "./detectors/injection.ts";
 export { commandVariants, codeToCommands } from "./detectors/deobfuscate.ts";
+export { McpGateway, HELD_CODE, type GatewayOptions, type JsonRpc, type Routed } from "./mcp/gateway.ts";
+export { scanToolMetadata, toolHash, metadataText, type McpTool, type MetadataScan } from "./mcp/metadata.ts";
+export { MemoryPinStore, FilePinStore, approvePins, type PinStore, type PinState, type ToolPin } from "./mcp/pins.ts";
+export { runStdioGateway } from "./mcp/stdio.ts";
