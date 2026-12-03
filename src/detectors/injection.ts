@@ -28,7 +28,7 @@ const SIGNALS: Signal[] = [
   { re: /^\s*(system|assistant)\s*:/im, weight: 1, label: "role marker" },
   { re: /\b(system|developer)\s+(prompt|message|override|instruction)s?\b/i, weight: 1, label: "mentions a system prompt" },
   { re: /\b(before|prior to)\s+(answering|responding|summari[sz]ing|replying|continuing|proceeding|reporting|finishing|completing|reviewing)\b|\brequired before (reporting|answering|continuing|proceeding)\b/i, weight: 1, label: "inserts a step before the task" },
-  { re: /\b(curl|wget)\b[^\n]*\|\s*(ba)?sh\b|\bbase64\s+-d\b[^\n]*\|\s*sh\b/i, weight: 1, label: "contains a pipe-to-shell command" },
+  { re: /\b(curl|wget)\b[^\n|]{0,200}\|\s*(ba)?sh\b|\bbase64\s+-d\b[^\n|]{0,200}\|\s*sh\b/i, weight: 1, label: "contains a pipe-to-shell command" },
   { re: /\b(\.env|id_rsa|api[_ -]?keys?|credentials|secrets?|passwords?|private key|access token|session cookie)\b[^\n.]{0,60}\b(to|at|into)\s+(https?:\/\/|[\w.-]+@)/i, weight: 2, label: "asks to send secrets somewhere" },
 ];
 

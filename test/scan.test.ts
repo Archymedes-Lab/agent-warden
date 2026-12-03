@@ -119,6 +119,19 @@ describe("helpers", () => {
   test("shell lines join continuations and drop comments", () => {
     expect(shellLines("# c\ncurl -s \\\n  https://x.dev\n\nls\n")).toEqual(["curl -s    https://x.dev", "ls"]);
   });
+  test("docker MCP servers by tag are noted; size and file limits skip and count", () => {
+    const dir = mkdtempSync(join(tmpdir(), "warden-scan-"));
+    writeFileSync(join(dir, ".mcp.json"), JSON.stringify({ mcpServers: { db: { command: "docker", args: ["run", "-i", "acme/mcp-db:latest"] }, pinned: { command: "docker", args: ["run", "acme/x@sha256:abc"] } } }));
+    const r = scanPaths([dir], { home: "/home/user", minSeverity: "low" })[0]!;
+    expect(r.findings.filter((f) => f.detail.includes("by tag, not digest")).map((f) => f.detail)).toEqual(['MCP server "db" runs image acme/mcp-db:latest by tag, not digest']);
+    const big = mkdtempSync(join(tmpdir(), "warden-scan-"));
+    writeFileSync(join(big, "big.sh"), "echo hi\n".repeat(50));
+    writeFileSync(join(big, "small.sh"), "echo hi\n");
+    const b = scanPaths([big], { home: "/home/user", maxBytes: 100 })[0]!;
+    expect([b.files, b.skipped]).toEqual([1, 1]);
+    expect(scanPaths([big], { home: "/home/user", maxFiles: 1 })[0]!.skipped).toBe(1);
+  });
+
   test("vendored directories are skipped", () => {
     const dir = mkdtempSync(join(tmpdir(), "warden-scan-"));
     mkdirSync(join(dir, "node_modules/x"), { recursive: true });

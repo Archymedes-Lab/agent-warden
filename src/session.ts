@@ -25,6 +25,8 @@ export interface SessionState {
   parent?: string;
   /** Ancestors, root first, parent last. Empty for a root session. */
   lineage: string[];
+  /** Delegate sessions this session created (most recent last, capped). */
+  children?: string[];
   /** Grants this session is held to (its own and every ancestor's). */
   grants: GrantEntry[];
   /** Calls, denials and tags of this session and all its delegates together. */
@@ -70,11 +72,26 @@ export class FileSessionStore implements SessionStore {
     return join(this.dir, `${id.replace(/[^A-Za-z0-9_.-]/g, "_").slice(0, 120) || "default"}.json`);
   }
   get(id: string): SessionState {
+    let text: string;
     try {
-      return { ...freshSession(), ...JSON.parse(readFileSync(this.file(id), "utf8")) };
-    } catch {
-      return freshSession();
+      text = readFileSync(this.file(id), "utf8");
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return freshSession();
+      throw e;
     }
+    // A session file that exists but cannot be read must not turn into a fresh session:
+    // that would drop taint, delegation limits and counts. Fail so the caller fails closed.
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw new Error(`session state for ${id} is corrupt (${this.file(id)})`);
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error(`session state for ${id} is corrupt (${this.file(id)})`);
+    const fresh = freshSession();
+    const s = { ...fresh, ...(parsed as Partial<SessionState>) };
+    s.subtree = { ...fresh.subtree, ...(s.subtree ?? {}) };
+    return s;
   }
   set(id: string, state: SessionState): void {
     const f = this.file(id);
