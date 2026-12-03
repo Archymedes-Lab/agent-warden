@@ -75,7 +75,7 @@ const held = new Map<string, number>();
 function holderAlive(lock: string): boolean {
   try {
     const pid = Number(readFileSync(lock, "utf8").trim().split(/\s+/)[0]);
-    if (!Number.isInteger(pid) || pid <= 0) return true; // being written; assume alive
+    if (!Number.isInteger(pid) || pid <= 0) return true; // being written; assume alive (see the empty-file rule below)
     if (pid === process.pid) return true;
     process.kill(pid, 0);
     return true;
@@ -102,7 +102,8 @@ export function withLock<T>(path: string, fn: () => T, timeoutMs = 20_000): T {
       held.set(lock, depth);
     }
   }
-  const deadline = Date.now() + timeoutMs;
+  // Monotonic: wall-clock jumps (common under WSL and after sleep) must not end the wait early.
+  const deadline = performance.now() + timeoutMs;
   let fd: number | undefined;
   while (fd === undefined) {
     try {
@@ -111,12 +112,16 @@ export function withLock<T>(path: string, fn: () => T, timeoutMs = 20_000): T {
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
       try {
-        const age = Date.now() - statSync(lock).mtimeMs;
-        if (age > 10_000 || (age > 200 && !holderAlive(lock))) unlinkSync(lock);
+        // Only a lock whose holder is dead is taken over. Age alone is wall-clock based and a jump
+        // forward would make a live lock look stale, letting two writers in. An empty lock file
+        // (holder died between create and write) is taken over after a minute.
+        const st = statSync(lock);
+        const age = Date.now() - st.mtimeMs;
+        if ((age > 200 && !holderAlive(lock)) || (st.size === 0 && age > 60_000)) unlinkSync(lock);
       } catch {
         /* raced with another remover */
       }
-      if (Date.now() > deadline) throw new Error(`audit log is locked (${lock})`);
+      if (performance.now() > deadline) throw new Error(`audit log is locked (${lock})`);
       Atomics.wait(sleeper, 0, 0, 2 + Math.floor(Math.random() * 6));
     }
   }
