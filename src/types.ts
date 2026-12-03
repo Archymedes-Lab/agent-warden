@@ -27,6 +27,7 @@ export type RiskTag =
   | "unknown_tool"
   | "injection"
   | "outside_task_scope"
+  | "outside_grant"
   | "halted";
 
 /** The coarse kind of action a tool performs. Decides defaults and taint. */
@@ -85,5 +86,7 @@ export interface Decision {
   session: string;
   tainted: boolean;
   /** Present when the call was refused because the agent was stopped. */
-  halted?: { scope: "all" | "session" | "breaker"; reason: string; at?: string };
+  halted?: { scope: "all" | "session" | "breaker" | "ancestor"; reason: string; at?: string };
+  /** For a delegate: its ancestors, root first. */
+  lineage?: string[];
 }

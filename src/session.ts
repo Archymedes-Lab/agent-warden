@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { GrantEntry } from "./delegation.ts";
 import type { RiskTag, Severity } from "./types.ts";
 
 /** What the firewall remembers about one agent session. */
@@ -20,6 +21,14 @@ export interface SessionState {
   tripped?: string;
   /** Scripts this session wrote that would do something risky when run. */
   scripts: Record<string, { tag: RiskTag; severity: Severity; detail: string }[]>;
+  /** The session that delegated to this one. */
+  parent?: string;
+  /** Ancestors, root first, parent last. Empty for a root session. */
+  lineage: string[];
+  /** Grants this session is held to (its own and every ancestor's). */
+  grants: GrantEntry[];
+  /** Calls, denials and tags of this session and all its delegates together. */
+  subtree: { calls: number; denies: number; tags: Partial<Record<RiskTag, number>> };
 }
 
 export const freshSession = (): SessionState => ({
@@ -32,6 +41,9 @@ export const freshSession = (): SessionState => ({
   injectionSignals: [],
   denies: 0,
   scripts: {},
+  lineage: [],
+  grants: [],
+  subtree: { calls: 0, denies: 0, tags: {} },
 });
 
 export interface SessionStore {

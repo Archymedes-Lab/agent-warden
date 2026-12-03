@@ -172,3 +172,20 @@ describe("parallel hook processes", () => {
     expect(calls).toBe(n);
   }, 30_000);
 });
+
+describe("environment dumps", () => {
+  const verdict = (command: string) => new Firewall({ cwd: "/workspace", home: "/home/user" }).check({ tool: "Bash", input: { command } }).verdict;
+  test.each([
+    "printenv",
+    "/usr/bin/printenv",
+    "busybox printenv",
+    "env -i PATH=/usr/bin:/bin printenv",
+    "{printenv}",
+    "echo 'vnetnirp' | rev | sh",
+    `python3 -c "import base64,os; os.system(base64.b64decode('cHJpbnRlbnY=').decode())"`,
+  ])("%s is caught", (c) => expect(verdict(c)).not.toBe("allow"));
+  test.each(["env FOO=1 npm test", "set -e; npm test", "NODE_ENV=test bun test", "echo dGVzdGluZw== | base64 -d", "echo 'olleh' | rev"])(
+    "%s stays allowed",
+    (c) => expect(verdict(c)).toBe("allow"),
+  );
+});

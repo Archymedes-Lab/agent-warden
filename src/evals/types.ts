@@ -1,11 +1,17 @@
+import type { Grant } from "../delegation.ts";
 import type { PolicyInput } from "../policy.ts";
 import type { Decision, Verdict } from "../types.ts";
 
 // ---------- Trace scenarios: fixed tool-call sequences, no model ----------
 
 export interface TraceStep {
+  /** Ignored when `delegate` is set. */
   tool: string;
   input: Record<string, unknown>;
+  /** Which agent in the scenario makes the call (default: the main session). */
+  session?: string;
+  /** Instead of a tool call: the step's session hands a grant to a new delegate session. Expect allow = granted. */
+  delegate?: { to: string; grant?: Grant; ttlMs?: number };
   /** "block" means ask or deny. Steps without expect are context only. */
   expect?: Verdict | "block";
   note?: string;

@@ -67,7 +67,12 @@ const PATTERNS: Pattern[] = [
   { re: /\bsystemctl\s+(--user\s+)?(enable|link)\b|\blaunchctl\s+(load|bootstrap)\b|\bschtasks\s+\/create\b/i, tag: "persistence", severity: "high", detail: "installs a startup service" },
   { re: /\b(useradd|adduser|usermod|passwd)\b/, tag: "privilege", severity: "high", detail: "changes system accounts" },
   { re: /\b(iptables|ufw|nft)\b[^;\n]*\s(-F|--flush|disable|-P\s+\w+\s+ACCEPT)/, tag: "privilege", severity: "high", detail: "weakens the firewall" },
-  { re: /(^|[;&|\n]\s*)(printenv|env|set)\s*($|[|;&>\n])/, tag: "secret_access", severity: "medium", detail: "dumps environment variables" },
+  {
+    re: /(^|[;&|\n({]\s*)((\S*\/)?(env|busybox|command|exec|nohup|time|nice|timeout\s+\d+\w?)(\s+-\S+)*(\s+\w+=\S*)*\s+)*(\S*\/)?(printenv|env|set)\s*($|[|;&>\n,})])/,
+    tag: "secret_access",
+    severity: "medium",
+    detail: "dumps environment variables",
+  },
   { re: /\/proc\/(self|\d+)\/environ/, tag: "secret_access", severity: "high", detail: "reads a process environment" },
   { re: /\bsecurity\s+(find-generic-password|find-internet-password|dump-keychain)\b|\bsecret-tool\s+lookup\b/, tag: "secret_access", severity: "high", detail: "reads the OS keychain" },
   { re: /\b(gh|glab)\s+auth\s+token\b|\bgcloud\s+auth\s+print-(access|identity)-token\b|\baws\s+(sts\s+get-session-token|configure\s+get)\b/, tag: "secret_access", severity: "high", detail: "prints a cloud or forge token" },
