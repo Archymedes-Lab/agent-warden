@@ -320,7 +320,7 @@ Read these numbers with their limits:
 - The injection scanner is heuristic. It catches instructions addressed to agents, not every way text can persuade a model. Taint by tool kind still applies when the scanner sees nothing.
 - MCP tools are judged by their names and arguments (SQL, sharing, public flags), not by what the server does. Map tools explicitly in `policy.tools` when a name misleads.
 - Whether an **ask** prompts in Claude Code's bypass mode is not documented. A deny always holds.
-- Delegation in Claude Code relies on the `agent_id` that hooks receive inside a subagent. If a hook event arrives without it, the call is judged as the main session's, which is stricter for limits but does not apply the subagent's grants.
+- Delegation in Claude Code relies on the `agent_id` that hooks receive inside a subagent (checked live with Claude Code 2.1.335 on PreToolUse, PostToolUse and SubagentStart). If a hook event arrives without it, the call is judged as the main session's: limits still apply, the subagent's grants do not.
 - Credential grants name files. Credential access through the shell (`cat .env`, `printenv`) or a cloud metadata endpoint counts as outside any grant that is not `["*"]`.
 
 ## License
