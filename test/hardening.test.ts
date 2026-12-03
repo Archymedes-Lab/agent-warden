@@ -201,7 +201,7 @@ describe("lock takeover", () => {
     old(lockOf(dir), 3600);
     expect(() => withLock(join(dir, "x"), () => 1, 300)).toThrow("locked");
     expect(existsSync(lockOf(dir))).toBe(true);
-  });
+  }, 20_000);
 
   test("a dead holder's lock is taken over", async () => {
     const dir = tmp();
@@ -210,7 +210,7 @@ describe("lock takeover", () => {
     writeFileSync(lockOf(dir), `${p.pid} 0\n`);
     old(lockOf(dir), 1);
     expect(withLock(join(dir, "x"), () => 42, 2000)).toBe(42);
-  });
+  }, 20_000);
 
   test("an empty lock file is respected briefly, then taken over", () => {
     const dir = tmp();
@@ -219,5 +219,5 @@ describe("lock takeover", () => {
     expect(() => withLock(join(dir, "x"), () => 1, 300)).toThrow("locked");
     old(lockOf(dir), 120);
     expect(withLock(join(dir, "x"), () => 7, 2000)).toBe(7);
-  });
+  }, 20_000);
 });

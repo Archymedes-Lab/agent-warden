@@ -78,9 +78,8 @@ export interface MetadataScan {
   excerpt?: string;
 }
 
-/** Score a tool's metadata. 2+ is flagged (high), 4+ is critical. */
-export function scanToolMetadata(tool: McpTool): MetadataScan {
-  const text = metadataText(tool);
+/** Score text a model will read as guidance (tool metadata, skill or rules files). 2+ is flagged (high), 4+ critical. */
+export function scanInstructionText(text: string): MetadataScan {
   const base = scanForInjection(text);
   let score = base.score;
   const signals = [...base.signals];
@@ -92,11 +91,19 @@ export function scanToolMetadata(tool: McpTool): MetadataScan {
     if (!signals.includes(s.label)) signals.push(s.label);
     if (!excerpt && m.index !== undefined) excerpt = text.slice(Math.max(0, m.index - 40), m.index + m[0].length + 80).replace(/\s+/g, " ").trim();
   }
-  // Descriptions are short; a very long one is a place to hide things.
-  if ((tool.description?.length ?? 0) > 4000) {
-    score += 1;
-    signals.push(`unusually long description (${tool.description!.length} chars)`);
-  }
   const flagged = score >= 2;
   return { flagged, score, severity: !flagged ? undefined : score >= 4 ? "critical" : "high", signals, excerpt };
+}
+
+/** Score a tool's metadata. 2+ is flagged (high), 4+ is critical. */
+export function scanToolMetadata(tool: McpTool): MetadataScan {
+  const r = scanInstructionText(metadataText(tool));
+  // Descriptions are short; a very long one is a place to hide things.
+  if ((tool.description?.length ?? 0) > 4000) {
+    r.score += 1;
+    r.signals.push(`unusually long description (${tool.description!.length} chars)`);
+    r.flagged = r.score >= 2;
+    r.severity = !r.flagged ? undefined : r.score >= 4 ? "critical" : "high";
+  }
+  return r;
 }

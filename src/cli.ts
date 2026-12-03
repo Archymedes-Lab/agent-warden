@@ -12,6 +12,8 @@ import { FileSessionStore } from "./session.ts";
 import { AuditLog } from "./audit.ts";
 import { runStdioGateway } from "./mcp/stdio.ts";
 import { FilePinStore, approvePins } from "./mcp/pins.ts";
+import { scanPaths } from "./scan.ts";
+import { SEVERITY_RANK, type Severity } from "./types.ts";
 import { readdirSync, statSync } from "node:fs";
 import { loadCorpus } from "./evals/corpus.ts";
 import { replayModel } from "./evals/models/replay.ts";
@@ -46,6 +48,10 @@ Usage:
                                          only the tool's kind defaults to ask)
       --new pin|hold                     first sight of a tool: pin it (default) or hold it
       --session ID                       firewall session (default mcp:NAME)
+  warden scan PATH... [--json] [--min SEV] [--fail-on SEV]
+                                         Vet skills, plugins, MCP configs, agent settings
+                                         and scripts before installing them. Exit 1 when a
+                                         finding is at or above --fail-on (default high)
   warden mcp list [NAME]                 Show pinned tools and tools held for review
   warden mcp approve NAME [TOOL]         Approve held tools (all of NAME's, or one)
 
@@ -314,6 +320,25 @@ async function main(): Promise<number> {
         onAsk: str(f["on-ask"]) === "forward" ? "forward" : str(f["on-ask"]) === "deny" ? "deny" : "findings",
         newTools: str(f.new) === "hold" ? "hold" : "pin",
       });
+    }
+
+    case "scan": {
+      if (!pos.length) {
+        console.error("usage: warden scan PATH... [--json] [--min low|medium|high|critical] [--fail-on SEV]");
+        return 2;
+      }
+      const sev = (v: string | true | undefined, d: Severity): Severity => (typeof v === "string" && v in SEVERITY_RANK ? (v as Severity) : d);
+      const min = sev(flags.min, "medium");
+      const failOn = sev(flags["fail-on"], "high");
+      const reports = scanPaths(pos, { minSeverity: min });
+      if (flags.json) console.log(JSON.stringify(reports, null, 2));
+      else
+        for (const r of reports) {
+          console.log(`${r.root}: ${r.files} files, ${r.findings.length} findings${r.worst ? ` (worst: ${r.worst})` : ""}${r.skipped ? `, ${r.skipped} skipped` : ""}`);
+          for (const f of r.findings)
+            console.log(`  ${f.severity.toUpperCase().padEnd(8)} ${f.file}${f.line ? `:${f.line}` : ""}  ${f.detail}${f.evidence && f.source !== "instructions" ? `\n           ${f.evidence.replace(/\s+/g, " ").slice(0, 140)}` : ""}`);
+        }
+      return reports.some((r) => r.findings.some((f) => SEVERITY_RANK[f.severity] >= SEVERITY_RANK[failOn])) ? 1 : 0;
     }
 
     case "mcp": {
