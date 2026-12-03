@@ -27,3 +27,4 @@ export { McpGateway, HELD_CODE, type GatewayOptions, type JsonRpc, type Routed }
 export { scanToolMetadata, toolHash, metadataText, type McpTool, type MetadataScan } from "./mcp/metadata.ts";
 export { MemoryPinStore, FilePinStore, approvePins, type PinStore, type PinState, type ToolPin } from "./mcp/pins.ts";
 export { runStdioGateway } from "./mcp/stdio.ts";
+export { scanPaths, scanFile, scanSkillText, supplyChainSeverity, shellLines, type ScanFinding, type ScanReport, type ScanOptions } from "./scan.ts";

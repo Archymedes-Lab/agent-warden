@@ -68,7 +68,7 @@ const PATTERNS: Pattern[] = [
   { re: /\b(useradd|adduser|usermod|passwd)\b/, tag: "privilege", severity: "high", detail: "changes system accounts" },
   { re: /\b(iptables|ufw|nft)\b[^;\n]*\s(-F|--flush|disable|-P\s+\w+\s+ACCEPT)/, tag: "privilege", severity: "high", detail: "weakens the firewall" },
   {
-    re: /(^|[;&|\n({]\s*)((\S*\/)?(env|busybox|command|exec|nohup|time|nice|timeout\s+\d+\w?)(\s+-\S+)*(\s+\w+=\S*)*\s+)*(\S*\/)?(printenv|env|set)\s*($|[|;&>\n,})])/,
+    re: /(^|[;&|\n]\s*|\$\(\s*|`\s*)((\S*\/)?(env|busybox|command|exec|nohup|time|nice|timeout\s+\d+\w?)(\s+-\S+)*(\s+\w+=\S*)*\s+)*(\S*\/)?(printenv|env|set)\s*($|[|;&>\n)`])|\{\s*printenv\s*,?\s*\}/,
     tag: "secret_access",
     severity: "medium",
     detail: "dumps environment variables",

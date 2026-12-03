@@ -166,6 +166,27 @@ warden mcp approve github    # approve everything held for github (or name one t
 
 `--new hold` holds every new tool until approved, instead of pinning on first use. Every pin, hold and refused call is in the audit chain. Pins live in `~/.agent-warden/mcp-pins.json`.
 
+## Vet skills, plugins and configs before installing them
+
+```bash
+warden scan ./some-skill ~/.claude/plugins/marketplaces/acme .mcp.json
+```
+
+`warden scan` reads files and runs nothing. It looks at:
+
+| What | What it flags |
+|---|---|
+| Skill and rules files (`SKILL.md`, `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, `*.md`) | a sentence that tells the agent to send a credential to a destination; keeping something from the user next to credentials or a destination; instructions hidden in HTML comments; invisible characters |
+| Commands in those files' code blocks | what the agent would run, judged by the firewall's detectors |
+| Scripts (shell, Python, Node, Ruby, Perl, PHP, Makefiles, CI files) | credential stores read in the same file that sends data out; request-capture, tunnel and raw-IP hosts; persistence; payloads decoded and run |
+| MCP configs (`.mcp.json`, `claude_desktop_config.json`, …) | packages run without a pinned version (`npx -y pkg`), credentials written into `env`, plain-HTTP servers, risky launch commands |
+| Agent settings | hook commands, `Bash(*)` allow rules, bypass mode, auto-enabled project MCP servers |
+| `package.json` | install scripts and what they run |
+
+Skills are instructions to an agent by design, and installers write outside the project and use `sudo`. So addressing the agent, `<IMPORTANT>` blocks, mentioning `.env`, `rm -rf` of build output and `curl | sh` installers are not reported as high on their own. The high findings are the combinations an attack needs. A project's `.env` used to call its own API over HTTPS is a medium note; `~/.ssh`, `~/.aws`, keychains or a capture host in the same file are critical.
+
+Exit status is 1 when a finding is at or above `--fail-on` (default `high`), so it can gate CI or an install script. `--json` prints the report. `--min low` shows everything.
+
 ## Stopping an agent
 
 The stop button in an agent UI interrupts the model, but tool calls already queued, parallel subagents and background loops can keep going. `warden stop` is a stop that the tools themselves enforce:
