@@ -57,10 +57,16 @@ describe("site map", () => {
 // Post-build: every internal link in the exported site resolves to a file.
 const out = path.join(import.meta.dir, "..", "out");
 describe.if(existsSync(out))("built site links", () => {
-  const html: string[] = [];
-  const walk = (d: string) => { for (const f of readdirSync(d)) { const p = path.join(d, f); if (statSync(p).isDirectory()) walk(p); else if (f.endsWith(".html")) html.push(p); } };
-  walk(out);
+  // Collected inside the test, not at describe time: some Bun versions run a skipped describe's body.
+  const htmlFiles = () => {
+    const html: string[] = [];
+    const walk = (d: string) => { for (const f of readdirSync(d)) { const p = path.join(d, f); if (statSync(p).isDirectory()) walk(p); else if (f.endsWith(".html")) html.push(p); } };
+    walk(out);
+    return html;
+  };
   test("no broken internal links", () => {
+    const html = htmlFiles();
+    expect(html.length).toBeGreaterThan(10);
     const broken: string[] = [];
     for (const f of html) {
       for (const m of readFileSync(f, "utf8").matchAll(/href="(\/[^"#?]*)/g)) {
