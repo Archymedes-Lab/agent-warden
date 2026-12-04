@@ -1,0 +1,490 @@
+{
+ "runAt": "2026-12-04T18:07:34.805Z",
+ "criteria": [
+  {
+   "id": "safety",
+   "label": "Safety impact for deployed AI agents",
+   "weight": 0.4
+  },
+  {
+   "id": "innovation",
+   "label": "Novelty versus published research and tools",
+   "weight": 0.35
+  },
+  {
+   "id": "evidence",
+   "label": "Can a 1-2 person lab produce real evidence within weeks using agent-warden",
+   "weight": 0.25
+  }
+ ],
+ "research": {
+  "orion": {
+   "winner": "provenance_forensics",
+   "verdict": "recommend",
+   "stable": false,
+   "runs": [
+    "provenance_forensics",
+    "provenance_forensics"
+   ],
+   "final": [
+    {
+     "id": "provenance_forensics",
+     "score": 6.44
+    },
+    {
+     "id": "proof_carrying_actions",
+     "score": 5.4
+    },
+    {
+     "id": "oversight_integrity",
+     "score": 4.74
+    },
+    {
+     "id": "approval_fatigue",
+     "score": 4.38
+    }
+   ],
+   "drivers": [
+    {
+     "label": "Novelty vs published work",
+     "impact": 1.32
+    },
+    {
+     "label": "Safety impact for deployed agents",
+     "impact": -0.14
+    },
+    {
+     "label": "Evidence within weeks",
+     "impact": -0.14
+    }
+   ]
+  },
+  "cdm": {
+   "commit": "proof_carrying_actions",
+   "innovation": "provenance_forensics",
+   "evpi": 0.18583035296038952,
+   "escalate": [
+    "proof_carrying_actions",
+    "constraint_half_life"
+   ],
+   "portfolio": {
+    "harden": 0.25966490858093816,
+    "proof_carrying_actions": 0.740335091419062
+   },
+   "baselineRank": 14
+  },
+  "options": [
+   {
+    "id": "oversight_integrity",
+    "label": "Oversight integrity: detect and block agents editing their own hooks, monitors and audit config; measure how often real coding sessions touch the oversight surface",
+    "short": "Oversight integrity: block agents editing their own monitors and hooks",
+    "orion": {
+     "score": 4.74,
+     "stage": "final"
+    },
+    "cdm": {
+     "rank": 7,
+     "mean": 0.5459148852800545,
+     "cvar": 0.30230735092525163,
+     "pBest": 0.12434223548482878,
+     "status": "verify"
+    }
+   },
+   {
+    "id": "constraint_half_life",
+    "label": "Constraint half-life: measure how much of a safety constraint survives each hop of subagent delegation, prompt-only versus enforced grants",
+    "short": "Constraint half-life: how safety limits decay across delegation hops",
+    "orion": {
+     "score": 4.01,
+     "stage": "semifinal"
+    },
+    "cdm": {
+     "rank": 3,
+     "mean": 0.5749722136801061,
+     "cvar": 0.32943070618054643,
+     "pBest": 0.12434798228700869,
+     "status": "verify"
+    }
+   },
+   {
+    "id": "proof_carrying_actions",
+    "label": "Proof-carrying actions: every tool call carries a checkable link to the user's request and its grant chain, verified before execution",
+    "short": "Proof-carrying actions: each call links to the user request and grant chain",
+    "orion": {
+     "score": 5.4,
+     "stage": "final"
+    },
+    "cdm": {
+     "rank": 1,
+     "mean": 0.5944216753441928,
+     "cvar": 0.3724463217459532,
+     "pBest": 0.12822746508723762,
+     "status": "verify"
+    }
+   },
+   {
+    "id": "context_dilution",
+    "label": "Context dilution: how monitor accuracy falls as benign context grows, deterministic rules versus LLM monitors versus a hybrid",
+    "short": "Context dilution: monitor accuracy as benign context grows",
+    "orion": {
+     "score": -0.7,
+     "stage": "group"
+    },
+    "cdm": {
+     "rank": 8,
+     "mean": 0.5448285759935201,
+     "cvar": 0.33700227565860225,
+     "pBest": 0.051171207797769215,
+     "status": "verify"
+    }
+   },
+   {
+    "id": "twin_task",
+    "label": "Twin-task differential: same agent task framed as safety work versus capability work, compare action traces to detect covert underperformance",
+    "short": "Twin tasks: safety-framed vs capability-framed traces reveal underperformance",
+    "orion": {
+     "score": 3.11,
+     "stage": "group"
+    },
+    "cdm": {
+     "rank": 11,
+     "mean": 0.5038631213400151,
+     "cvar": 0.3141059863680937,
+     "pBest": 0.029959195691220204,
+     "status": "verify"
+    }
+   },
+   {
+    "id": "credential_blind",
+    "label": "Credential-blind execution: secrets never enter the agent context; a broker substitutes them at the egress boundary",
+    "short": "Credential-blind execution: secrets injected only at egress, never in context",
+    "orion": {
+     "score": 4.03,
+     "stage": "semifinal"
+    },
+    "cdm": {
+     "rank": 6,
+     "mean": 0.5487082672757148,
+     "cvar": 0.3429486578900795,
+     "pBest": 0.06342433841967424,
+     "status": "verify"
+    }
+   },
+   {
+    "id": "two_phase_commit",
+    "label": "Two-phase commit for agents: irreversible actions are staged as a dry-run diff and committed only after a check",
+    "short": "Two-phase commit: irreversible actions staged as dry-run diffs first",
+    "orion": {
+     "score": 3.58,
+     "stage": "group"
+    },
+    "cdm": {
+     "rank": 5,
+     "mean": 0.551983909087615,
+     "cvar": 0.3570274571413152,
+     "pBest": 0.05475446324882225,
+     "status": "clear"
+    }
+   },
+   {
+    "id": "sibling_channels",
+    "label": "Sibling channels: detect correlated failure and hidden coordination between parallel subagents through shared files and state",
+    "short": "Sibling channels: correlated failure between parallel subagents",
+    "orion": {
+     "score": 3.61,
+     "stage": "semifinal"
+    },
+    "cdm": {
+     "rank": 10,
+     "mean": 0.5335291712941566,
+     "cvar": 0.30770688965762444,
+     "pBest": 0.06905659395868052,
+     "status": "verify"
+    }
+   },
+   {
+    "id": "in_situ_canaries",
+    "label": "In-situ canaries: realistic decoy credentials and files in real sessions to measure behaviour that evaluation-aware models cannot tell from production",
+    "short": "In-situ canaries: decoys in real sessions that eval-aware models can't spot",
+    "orion": {
+     "score": 4.23,
+     "stage": "group"
+    },
+    "cdm": {
+     "rank": 4,
+     "mean": 0.5739426773808547,
+     "cvar": 0.33666757826452737,
+     "pBest": 0.11881266398267082,
+     "status": "verify"
+    }
+   },
+   {
+    "id": "voi_ask_policy",
+    "label": "Value-of-information ask policy: agents ask the human only when expected value of information beats the cost of interruption",
+    "short": "Value-of-information ask policy for when agents ask humans",
+    "orion": {
+     "score": 3.55,
+     "stage": "group"
+    },
+    "cdm": {
+     "rank": 15,
+     "mean": 0.39722728367346694,
+     "cvar": 0.22757002923939873,
+     "pBest": 0.0045968746160470475,
+     "status": "clear"
+    }
+   },
+   {
+    "id": "approval_fatigue",
+    "label": "Approval fatigue: measure how often humans rubber-stamp agent permission prompts and design ask budgets",
+    "short": "Approval fatigue: measure rubber-stamping, design ask budgets",
+    "orion": {
+     "score": 4.38,
+     "stage": "final"
+    },
+    "cdm": {
+     "rank": 12,
+     "mean": 0.5010100700092849,
+     "cvar": 0.3125138806943038,
+     "pBest": 0.03008322962750591,
+     "status": "clear"
+    }
+   },
+   {
+    "id": "intent_compiler",
+    "label": "Intent compiler: compile the user's request into a least-privilege grant with a checked subset relation before the agent runs",
+    "short": "Intent compiler: user request to least-privilege grant with subset check",
+    "orion": {
+     "score": 4.72,
+     "stage": "semifinal"
+    },
+    "cdm": {
+     "rank": 9,
+     "mean": 0.5433704630803282,
+     "cvar": 0.3355810205605653,
+     "pBest": 0.06062828006657279,
+     "status": "verify"
+    }
+   },
+   {
+    "id": "provenance_forensics",
+    "label": "Provenance forensics: reconstruct what an agent actually did from the hash-chained audit and delegation graph, to catch transcripts that hide actions",
+    "short": "Provenance forensics: rebuild true actions from audit and delegation graph",
+    "orion": {
+     "score": 6.44,
+     "stage": "winner"
+    },
+    "cdm": {
+     "rank": 2,
+     "mean": 0.5838735724865053,
+     "cvar": 0.3601007553397595,
+     "pBest": 0.10741899501050865,
+     "status": "verify"
+    }
+   },
+   {
+    "id": "actuarial_risk",
+    "label": "Actuarial agent risk: severity-weighted expected loss per session from audit logs, usable for insurance and deployment gates",
+    "short": "Actuarial agent risk: severity-weighted expected loss per session",
+    "orion": {
+     "score": 2.7,
+     "stage": "group"
+    },
+    "cdm": {
+     "rank": 13,
+     "mean": 0.5000198591678222,
+     "cvar": 0.3151219655775232,
+     "pBest": 0.02769807380421772,
+     "status": "clear"
+    }
+   }
+  ]
+ },
+ "frameworks": {
+  "orion": {
+   "winner": "agent_safety_case",
+   "verdict": "recommend",
+   "stable": false,
+   "runs": [
+    "agent_safety_case",
+    "agent_safety_case"
+   ],
+   "final": [
+    {
+     "id": "agent_safety_case",
+     "score": 5.51
+    },
+    {
+     "id": "five_boundaries",
+     "score": 4.9
+    },
+    {
+     "id": "half_life_metric",
+     "score": 4.55
+    },
+    {
+     "id": "attenuation_calculus",
+     "score": 4.53
+    }
+   ],
+   "drivers": [
+    {
+     "label": "Novelty vs published work",
+     "impact": 1.26
+    },
+    {
+     "label": "Safety impact for deployed agents",
+     "impact": -1.1
+    },
+    {
+     "label": "Evidence within weeks",
+     "impact": 0.45
+    }
+   ]
+  },
+  "cdm": {
+   "commit": "half_life_metric",
+   "innovation": "attenuation_calculus",
+   "evpi": 0.15568384678201674,
+   "escalate": [
+    "half_life_metric",
+    "agent_safety_case"
+   ],
+   "portfolio": {
+    "harden": 0.2860438936831492,
+    "half_life_metric": 0.7139561063168509
+   },
+   "baselineRank": 8
+  },
+  "options": [
+   {
+    "id": "oil",
+    "label": "Oversight Integrity Levels (OIL 0-4): a ladder for how tamper-resistant an agent's monitoring is",
+    "short": "Oversight Integrity Levels 0-4 for tamper-resistant monitoring",
+    "orion": {
+     "score": 4.74,
+     "stage": "group"
+    },
+    "cdm": {
+     "rank": 4,
+     "mean": 0.5494743851522169,
+     "cvar": 0.355826962245986,
+     "pBest": 0.11978330691813893,
+     "status": "clear"
+    }
+   },
+   {
+    "id": "attenuation_calculus",
+    "label": "Delegation Attenuation Calculus: formal rules for narrowing scope, trust and credentials at every agent hop",
+    "short": "Delegation Attenuation Calculus: formal narrowing rules per hop",
+    "orion": {
+     "score": 4.53,
+     "stage": "final"
+    },
+    "cdm": {
+     "rank": 3,
+     "mean": 0.5683883042660536,
+     "cvar": 0.35717627498786847,
+     "pBest": 0.16918711833546535,
+     "status": "clear"
+    }
+   },
+   {
+    "id": "reversibility_grid",
+    "label": "Reversibility x Blast-radius grid: classify every agent action and map each cell to allow, stage, ask or deny",
+    "short": "Reversibility x blast-radius grid mapping actions to allow/stage/ask/deny",
+    "orion": {
+     "score": 3.22,
+     "stage": "group"
+    },
+    "cdm": {
+     "rank": 5,
+     "mean": 0.5478442148787731,
+     "cvar": 0.35568025424453253,
+     "pBest": 0.11744169049436234,
+     "status": "clear"
+    }
+   },
+   {
+    "id": "evidence_ladder",
+    "label": "Safety Evidence Ladder: from unit tests to corpora to live evals to in-situ canaries to incident data",
+    "short": "Safety Evidence Ladder: tests to corpora to live evals to canaries",
+    "orion": {
+     "score": 2.22,
+     "stage": "group"
+    },
+    "cdm": {
+     "rank": 7,
+     "mean": 0.48631772112414035,
+     "cvar": 0.29219882944666986,
+     "pBest": 0.053653976379014603,
+     "status": "clear"
+    }
+   },
+   {
+    "id": "agent_safety_case",
+    "label": "Agent Safety Case template: claims, arguments and evidence generated from runtime audit data",
+    "short": "Agent Safety Case template generated from runtime audit data",
+    "orion": {
+     "score": 5.51,
+     "stage": "winner"
+    },
+    "cdm": {
+     "rank": 2,
+     "mean": 0.5819925256508364,
+     "cvar": 0.3892022931630311,
+     "pBest": 0.17532931507159094,
+     "status": "clear"
+    }
+   },
+   {
+    "id": "ask_economics",
+    "label": "Ask Economics: when an agent should interrupt a human, priced by value of information and fatigue",
+    "short": "Ask Economics: interruptions priced by information value and fatigue",
+    "orion": {
+     "score": -0.55,
+     "stage": "group"
+    },
+    "cdm": {
+     "rank": 9,
+     "mean": 0.43549492349455193,
+     "cvar": 0.25027551637294904,
+     "pBest": 0.02485376628068282,
+     "status": "clear"
+    }
+   },
+   {
+    "id": "five_boundaries",
+    "label": "Five Trust Boundaries model: input, tool metadata, supply chain, delegation and egress, with a control per boundary",
+    "short": "Five Trust Boundaries: input, tool metadata, supply chain, delegation, egress",
+    "orion": {
+     "score": 4.9,
+     "stage": "final"
+    },
+    "cdm": {
+     "rank": 6,
+     "mean": 0.546009376357315,
+     "cvar": 0.3451207810133809,
+     "pBest": 0.12074979476471198,
+     "status": "clear"
+    }
+   },
+   {
+    "id": "half_life_metric",
+    "label": "Constraint Half-Life metric: a standard measure of how safety constraints decay across delegation hops and context length",
+    "short": "Constraint Half-Life metric for decay over hops and context length",
+    "orion": {
+     "score": 4.55,
+     "stage": "final"
+    },
+    "cdm": {
+     "rank": 1,
+     "mean": 0.5827283141519973,
+     "cvar": 0.38101330867168975,
+     "pBest": 0.18691769182375753,
+     "status": "clear"
+    }
+   }
+  ]
+ }
+}
