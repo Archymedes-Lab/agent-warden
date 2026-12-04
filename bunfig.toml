@@ -1,0 +1,3 @@
+# Root tests live in test/; the site in web/ has its own suite and CI job.
+[test]
+root = "test"

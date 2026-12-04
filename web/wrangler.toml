@@ -1,0 +1,13 @@
+# safety.archymedes.xyz: the Archymedes practical AI safety lab site (static Next.js export).
+#   bun run deploy
+name = "archymedes-safety"
+compatibility_date = "2026-10-01"
+workers_dev = false
+
+[assets]
+directory = "./out"
+not_found_handling = "404-page"
+
+[[routes]]
+pattern = "safety.archymedes.xyz"
+custom_domain = true

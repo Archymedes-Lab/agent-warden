@@ -24,3 +24,20 @@ jobs:
           name: eval-report
           path: reports/
       - run: bun run build
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - run: bun run typecheck
+      - run: bun test tests
+      - run: bun run build
+      - name: Links and sitemap on the built site
+        run: bun test tests/site.test.ts
