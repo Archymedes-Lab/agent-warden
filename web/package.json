@@ -1,0 +1,28 @@
+{
+  "name": "archymedes-safety-lab",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "sync": "bun scripts/sync.ts",
+    "dev": "next dev --hostname 127.0.0.1 --port 3330",
+    "build": "bun scripts/sync.ts && next build",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test tests",
+    "deploy": "bun run build && wrangler deploy"
+  },
+  "dependencies": {
+    "next": "16.4.5",
+    "react": "19.2.9",
+    "react-dom": "19.2.9"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/node": "22.19.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "fast-check": "^4.3.0",
+    "typescript": "^5.9.3"
+  }
+}
