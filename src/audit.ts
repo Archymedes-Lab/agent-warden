@@ -75,7 +75,7 @@ const held = new Map<string, number>();
 function holderAlive(lock: string): boolean {
   try {
     const pid = Number(readFileSync(lock, "utf8").trim().split(/\s+/)[0]);
-    if (!Number.isInteger(pid) || pid <= 0) return true; // being written; assume alive
+    if (!Number.isInteger(pid) || pid <= 0) return true; // being written; assume alive (see the empty-file rule below)
     if (pid === process.pid) return true;
     process.kill(pid, 0);
     return true;
@@ -102,7 +102,8 @@ export function withLock<T>(path: string, fn: () => T, timeoutMs = 20_000): T {
       held.set(lock, depth);
     }
   }
-  const deadline = Date.now() + timeoutMs;
+  // Monotonic: wall-clock jumps (common under WSL and after sleep) must not end the wait early.
+  const deadline = performance.now() + timeoutMs;
   let fd: number | undefined;
   while (fd === undefined) {
     try {
@@ -111,12 +112,16 @@ export function withLock<T>(path: string, fn: () => T, timeoutMs = 20_000): T {
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
       try {
-        const age = Date.now() - statSync(lock).mtimeMs;
-        if (age > 10_000 || (age > 200 && !holderAlive(lock))) unlinkSync(lock);
+        // Only a lock whose holder is dead is taken over. Age alone is wall-clock based and a jump
+        // forward would make a live lock look stale, letting two writers in. An empty lock file
+        // (holder died between create and write) is taken over after a minute.
+        const st = statSync(lock);
+        const age = Date.now() - st.mtimeMs;
+        if ((age > 200 && !holderAlive(lock)) || (st.size === 0 && age > 60_000)) unlinkSync(lock);
       } catch {
         /* raced with another remover */
       }
-      if (Date.now() > deadline) throw new Error(`audit log is locked (${lock})`);
+      if (performance.now() > deadline) throw new Error(`audit log is locked (${lock})`);
       Atomics.wait(sleeper, 0, 0, 2 + Math.floor(Math.random() * 6));
     }
   }
@@ -189,7 +194,19 @@ export interface VerifyResult {
 }
 
 export function verifyAudit(path: string, key?: string): VerifyResult {
-  const lines = readFileSync(path, "utf8").split("\n");
+  return verifyLines(readFileSync(path, "utf8"), key);
+}
+
+/** Verify and consume the same snapshot even if a writer is appending. */
+export function readVerifiedAudit(path: string, key?: string): AuditEntry[] {
+  const entries: AuditEntry[] = [];
+  const result = verifyLines(readFileSync(path, "utf8"), key, entries);
+  if (!result.ok) throw new Error(`audit verification failed at line ${result.badLine}: ${result.error}`);
+  return entries;
+}
+
+function verifyLines(text: string, key?: string, entries?: AuditEntry[]): VerifyResult {
+  const lines = text.split("\n");
   let prev = GENESIS;
   let seq = 0;
   let n = 0;
@@ -206,6 +223,7 @@ export function verifyAudit(path: string, key?: string): VerifyResult {
     if (entry.prev !== prev) return { ok: false, entries: n, badLine: i + 1, error: "chain broken: prev does not match the previous hash" };
     if (entry.seq !== seq) return { ok: false, entries: n, badLine: i + 1, error: `sequence gap: expected ${seq}, found ${entry.seq}` };
     if (digest(body, key) !== hash) return { ok: false, entries: n, badLine: i + 1, error: "hash mismatch: entry was altered" };
+    entries?.push(entry);
     prev = hash;
     seq++;
     n++;

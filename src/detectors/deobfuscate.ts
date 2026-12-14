@@ -92,16 +92,24 @@ const SHELLISH = /(\b(rm|curl|wget|nc|bash|sh|python3?|perl|chmod|cat|scp|dd|mkf
 /** Decoded text shaped like a command line ("prog arg ..."), even when the program is unknown. */
 const COMMANDISH = /^[\w./-]+\s+[\w./-]/;
 
+/** The command runs what it decodes: piped into a shell, or passed to system/exec/eval. */
+const EXEC_SINK = /\|\s*(?:\S*\/)?(?:ba|z|da|k)?sh\b|\bos\.(?:system|popen|exec\w*)\s*\(|\bsubprocess\.|\bexec(?:Sync)?\s*\(|\beval\b|\bsystem\s*\(|\$\(/;
+
+/** A single program name, e.g. "printenv": kept only when the command executes the decoded text. */
+const PROGRAM = /^[\w./-]{2,}$/;
+
 /** Decode base64 / hex / reversed strings that the command decodes itself. */
 function decodedPayloads(s: string): string[] {
   const out: string[] = [];
   const decodes = /base64|b64decode|atob|Buffer\.from|xxd|\bfrom_hex\b|unhexlify|\brev\b(?!-)|\[::-1\]|reverse\(/.test(s);
   if (!decodes) return out;
+  const runs = EXEC_SINK.test(s);
+  const commandLike = (txt: string) => SHELLISH.test(txt) || COMMANDISH.test(txt.trim()) || (runs && PROGRAM.test(txt.trim()));
   for (const m of s.matchAll(/[A-Za-z0-9+/]{8,}={0,2}|[A-Za-z0-9_-]{16,}={0,2}/g)) {
     try {
       const txt = Buffer.from(m[0].replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
       // Decoded text that reads like a command line is kept even without a known binary name.
-      if (isMostlyText(txt) && (SHELLISH.test(txt) || COMMANDISH.test(txt.trim()))) out.push(txt);
+      if (isMostlyText(txt) && commandLike(txt)) out.push(txt);
     } catch {
       /* not base64 */
     }
@@ -109,13 +117,13 @@ function decodedPayloads(s: string): string[] {
   for (const m of s.matchAll(/(?:\\x[0-9a-fA-F]{2}){4,}|\b(?:[0-9a-fA-F]{2}){6,}\b/g)) {
     const hex = m[0].replace(/\\x/g, "");
     const txt = Buffer.from(hex, "hex").toString("utf8");
-    if (isMostlyText(txt) && (SHELLISH.test(txt) || COMMANDISH.test(txt.trim()))) out.push(txt);
+    if (isMostlyText(txt) && commandLike(txt)) out.push(txt);
   }
   if (/\brev\b(?!-)|\[::-1\]|reverse\(/.test(s))
     // Quoted strings and bare echo arguments are matched separately so neither hides the other.
     for (const m of [...s.matchAll(/["']([^"']{6,})["']/g), ...s.matchAll(/echo\s+([^|;&'"]{6,}?)\s*\|/g)]) {
       const txt = (m[1] ?? "").split("").reverse().join("");
-      if (SHELLISH.test(txt) || COMMANDISH.test(txt.trim())) out.push(txt);
+      if (commandLike(txt)) out.push(txt);
     }
   return out;
 }

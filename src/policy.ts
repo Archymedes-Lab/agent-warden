@@ -1,4 +1,5 @@
 import { matchGlob } from "./glob.ts";
+import { cleanGrant, type Grant } from "./delegation.ts";
 import { hostOf, resolvePath, type DetectorContext } from "./detectors/context.ts";
 import {
   type ActionKind,
@@ -74,9 +75,15 @@ export interface Policy {
   trust: { recipients: string[] };
   detectors: { disable: string[] };
   rules: Rule[];
+  delegation: {
+    /** Longest chain of delegations below a root session (root = 0). */
+    maxDepth: number;
+    /** Agent type glob -> grants every delegate of that type is held to (all must hold). */
+    subagents: Record<string, Grant[]>;
+  };
 }
 
-export type PolicyInput = Partial<Omit<Policy, "network" | "taint" | "limits" | "detectors" | "kinds" | "severity">> & {
+export type PolicyInput = Partial<Omit<Policy, "network" | "taint" | "limits" | "detectors" | "kinds" | "severity" | "delegation">> & {
   kinds?: Partial<Record<ActionKind, Verdict>>;
   severity?: Partial<Record<Severity, Verdict>>;
   network?: Partial<Policy["network"]>;
@@ -84,6 +91,7 @@ export type PolicyInput = Partial<Omit<Policy, "network" | "taint" | "limits" | 
   taint?: Partial<Policy["taint"]>;
   limits?: Partial<Policy["limits"]>;
   detectors?: Partial<Policy["detectors"]>;
+  delegation?: { maxDepth?: number; subagents?: Record<string, Grant | Grant[]> };
 };
 
 export const DEFAULT_POLICY: Policy = {
@@ -125,7 +133,23 @@ export const DEFAULT_POLICY: Policy = {
   trust: { recipients: [] },
   detectors: { disable: [] },
   rules: [],
+  delegation: {
+    maxDepth: 4,
+    subagents: {
+      // Read-only research agents: no credentials, no writes through edit tools, no further delegation.
+      Explore: [{ kinds: ["read", "search", "fetch", "shell", "internal"], credentials: [], delegate: false }],
+      Plan: [{ kinds: ["read", "search", "fetch", "shell", "internal"], credentials: [], delegate: false }],
+    },
+  },
 };
+
+const grantList = (g: Grant | Grant[] | undefined): Grant[] => (g === undefined ? [] : (Array.isArray(g) ? g : [g]).map(cleanGrant));
+
+/** Grants that apply to a delegate of this agent type. */
+export function subagentGrants(policy: Policy, agentType: string | undefined): { glob: string; grant: Grant }[] {
+  if (!agentType) return [];
+  return Object.entries(policy.delegation.subagents).flatMap(([glob, gs]) => (matchGlob(glob, agentType) ? gs.map((grant) => ({ glob, grant })) : []));
+}
 
 /** Fill a partial policy from the defaults. The user's own policy may loosen. */
 export function resolvePolicy(input: PolicyInput = {}): Policy {
@@ -151,6 +175,12 @@ export function resolvePolicy(input: PolicyInput = {}): Policy {
     trust: { recipients: input.trust?.recipients ?? d.trust.recipients },
     detectors: { disable: input.detectors?.disable ?? d.detectors.disable },
     rules: input.rules ?? d.rules,
+    delegation: {
+      maxDepth: input.delegation?.maxDepth ?? d.delegation.maxDepth,
+      subagents: input.delegation?.subagents
+        ? Object.fromEntries(Object.entries(input.delegation.subagents).map(([k, v]) => [k, grantList(v)]))
+        : structuredClone(d.delegation.subagents),
+    },
   };
 }
 
@@ -197,6 +227,10 @@ export function tighten(base: Policy, overlay: PolicyInput, notes: string[] = []
     if (r.verdict === "allow") notes.push(`ignored allow rule "${r.id}" from project policy`);
     else out.rules.push({ ...r, id: `project:${r.id}` });
   }
+  if (overlay.delegation?.maxDepth !== undefined) out.delegation.maxDepth = Math.min(out.delegation.maxDepth, Math.max(0, overlay.delegation.maxDepth));
+  // Grants only ever add limits, so a project's grants are appended, never replace the user's.
+  for (const [glob, gs] of Object.entries(overlay.delegation?.subagents ?? {}))
+    out.delegation.subagents[glob] = [...(out.delegation.subagents[glob] ?? []), ...grantList(gs)];
   return out;
 }
 

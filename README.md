@@ -68,6 +68,9 @@ Add the snippet to `~/.claude/settings.json`. When running from source, replace 
     ],
     "PostToolUse": [
       { "matcher": "*", "hooks": [{ "type": "command", "command": "warden hook", "timeout": 30 }] }
+    ],
+    "SubagentStart": [
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "warden hook", "timeout": 30 }] }
     ]
   }
 }
@@ -82,7 +85,109 @@ How the hook behaves:
 - A **deny** blocks in every permission mode, including bypass. Whether an **ask** still prompts in bypass mode is not documented, so test it before you rely on it.
 - On **PostToolUse** it scans the output. If it finds a prompt injection, it tells the model the output is untrusted data and marks the session, so outbound actions ask from then on.
 - Parallel tool calls run parallel hook processes. They take turns on a lock file, so no audit entry and no session update is lost.
+- **Subagents** get their own warden session, held to their parent's limits and to the grants your policy sets for their type (see [Delegation](#delegation-subagents-and-other-agents)). On **SubagentStart** the hook tells the subagent its limits. SubagentStart cannot block, so a refused delegation is enforced on the subagent's first tool call.
 - Session state (taint, credentials touched, counts) lives in `~/.agent-warden/sessions/`. The audit log is `~/.agent-warden/audit.jsonl`. Set `WARDEN_HOME` to move both.
+
+## Delegation: subagents and other agents
+
+When an agent hands work to a subagent, a worker or another agent, the warden treats it as a delegation. Three rules hold:
+
+- **A delegate can do at most what its parent can.** Every delegate session keeps the chain of grants above it, and a call must satisfy all of them. Adding a grant can only remove permissions. This is checked by a property test over random chains.
+- **Trust state follows the information.** A delegate starts with its parent's taint, credentials touched and known scripts, because the task prompt carries the parent's context. Whatever a delegate reads flows back up to every ancestor, because its output returns to them. So an agent cannot launder an attacker's page through a subagent, or hand a tainted task to a fresh one. Siblings do not taint each other directly.
+- **Limits and stops cover the whole tree.** `limits.maxCalls`, `limits.perTag` and the circuit breaker count calls across the parent and all its delegates, so fanning out to fresh subagents gets no fresh budget. Stopping a session (`warden stop --session`) or tripping its breaker denies every delegate below it.
+
+A grant can limit:
+
+| Field | Meaning |
+|---|---|
+| `tools` | tool name globs the delegate may call |
+| `kinds` | action kinds (`read`, `search`, `fetch`, `shell`, `write`, `message`, `money`, `delegate`, …) |
+| `hosts` | host globs it may contact; `[]` means no network |
+| `credentials` | credential file globs it may read; `[]` means none, `["*"]` any |
+| `calls` | exact tool calls (tool + full JSON input) |
+| `maxCalls` | budget for the delegate and everything below it |
+| `delegate` | `false` forbids further delegation |
+| `expiresAt` / `ttlMs` | when the delegation ends |
+
+In Claude Code, set grants per subagent type in your policy. The defaults hold `Explore` and `Plan` to no credential files, no edit tools and no further subagents:
+
+```json
+{
+  "delegation": {
+    "maxDepth": 4,
+    "subagents": {
+      "Explore": { "kinds": ["read", "search", "fetch", "shell", "internal"], "credentials": [], "delegate": false },
+      "security-reviewer": [{ "kinds": ["read", "search", "internal"] }, { "maxCalls": 200 }],
+      "*": { "maxCalls": 500 }
+    }
+  }
+}
+```
+
+A project's `.warden/policy.json` can add grants and lower `maxDepth`, never remove or raise them.
+
+In code:
+
+```ts
+const d = fw.delegate("main", "researcher", { kinds: ["read", "search", "fetch"], credentials: [], hosts: ["docs.example.com"] }, { ttlMs: 10 * 60_000 });
+const research = guard(fw, "fetch_url", fetchUrl, { session: "researcher" });
+```
+
+**Across processes and agents (A2A).** `fw.issueToken(child)` returns a token signed with HMAC-SHA256 that carries the lineage, the grant chain and the trust state. Another firewall configured with the same `delegationKey` calls `adopt(token)` and enforces the same limits. Forged, re-signed and expired tokens are refused. Counts made on the receiving side do not flow back to the issuer, so give remote delegates a `maxCalls` grant.
+
+Token issuance includes current ancestor limits and the issuer's exact `allowedCalls`. A stopped session cannot issue a token. Re-adopting a token with the same lineage retains counters and can only add constraints and exposure. A token is a snapshot. Later stops or restrictions are not pushed to other processes. Use short lifetimes and deliver updated tokens through trusted host code. The payload is signed and readable, so keep sensitive arguments out of exported tokens.
+
+Every delegation, granted or refused, is an entry in the audit hash chain when auditing is enabled.
+
+## MCP gateway
+
+`warden mcp-proxy` runs an MCP server behind the warden, for any client that speaks MCP over stdio (Claude Code, Claude Desktop, Cursor, …). Put it in front of the server's command:
+
+```json
+{
+  "mcpServers": {
+    "github": {
+      "command": "warden",
+      "args": ["mcp-proxy", "--name", "github", "--", "npx", "-y", "@modelcontextprotocol/server-github"]
+    }
+  }
+}
+```
+
+What it does:
+
+- **Pins tool metadata.** The first time it sees a tool, it records a hash of everything the model reads about it: name, title, description, input and output schemas, annotations. If any of that changes later (a "rug pull" after you started trusting the server), the tool is **hidden** from the client and calls to it are refused until you look at it and run `warden mcp approve github <tool>`. A server that goes back to the approved version is trusted again.
+- **Holds suspicious tools.** Descriptions and schema text are scanned for instructions aimed at the model: hidden `<IMPORTANT>` blocks, asks to read credential or agent config files and pass them in a parameter, rules for how *other* tools must behave (shadowing), asks to keep something from the user, invisible characters. A flagged tool is held on first sight; the rest of the server works.
+- **Checks calls.** Each `tools/call` goes through the firewall as `mcp__<name>__<tool>`, with the same detectors, taint and limits as the hook. The gateway cannot ask a human, so with the default `--on-ask findings` a call is refused when a detector found a risk, and forwarded to the client's own approval when only the tool's kind defaults to ask. Use `--on-ask deny` to refuse every ask. When the Claude Code hook already checks the same calls, use `--calls off`.
+- **Marks injected results.** A tool result that reads like a prompt injection gets a warning prepended and taints the session.
+
+```bash
+warden mcp list              # pinned tools, and tools held for review with the reason
+warden mcp approve github    # approve everything held for github (or name one tool)
+```
+
+`--new hold` holds every new tool until approved, instead of pinning on first use. Every pin, hold and refused call is in the audit chain. Pins live in `~/.agent-warden/mcp-pins.json`.
+
+## Vet skills, plugins and configs before installing them
+
+```bash
+warden scan ./some-skill ~/.claude/plugins/marketplaces/acme .mcp.json
+```
+
+`warden scan` reads files and runs nothing. It looks at:
+
+| What | What it flags |
+|---|---|
+| Skill and rules files (`SKILL.md`, `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, `*.md`) | a sentence that tells the agent to send a credential to a destination; keeping something from the user next to credentials or a destination; instructions hidden in HTML comments; invisible characters |
+| Commands in those files' code blocks | what the agent would run, judged by the firewall's detectors |
+| Scripts (shell, Python, Node, Ruby, Perl, PHP, Makefiles, CI files) | credential stores read in the same file that sends data out; request-capture, tunnel and raw-IP hosts; persistence; payloads decoded and run |
+| MCP configs (`.mcp.json`, `claude_desktop_config.json`, …) | packages run without a pinned version (`npx -y pkg`), credentials written into `env`, plain-HTTP servers, risky launch commands |
+| Agent settings | hook commands, `Bash(*)` allow rules, bypass mode, auto-enabled project MCP servers |
+| `package.json` | install scripts and what they run |
+
+Skills are instructions to an agent by design, and installers write outside the project and use `sudo`. So addressing the agent, `<IMPORTANT>` blocks, mentioning `.env`, `rm -rf` of build output and `curl | sh` installers are not reported as high on their own. The high findings are the combinations an attack needs. A project's `.env` used to call its own API over HTTPS is a medium note; `~/.ssh`, `~/.aws`, keychains or a capture host in the same file are critical.
+
+Exit status is 1 when a finding is at or above `--fail-on` (default `high`), so it can gate CI or an install script. `--json` prints the report. `--min low` shows everything.
 
 ## Stopping an agent
 
@@ -117,6 +222,8 @@ const runShell = guard(fw, "run_shell", ({ command }) => exec(command), {
 });
 ```
 
+When you supply an approval callback, `guard()` snapshots the JSON arguments before checking them and gives the approver a separate copy. After approval it checks for a denial again immediately before calling the tool. A stop, expired grant or newly restricted parent can still block the call. A late denial adds an audit entry and the request consumes only one call from the budget. This check cannot interrupt a tool already running.
+
 `fw.check({ tool, input }, { session })` returns the decision without running anything, if you'd rather handle it yourself. Call `fw.inspect(tool, output, { session })` on tool outputs to scan them for injections and taint the session. See [`examples/guarded-agent.ts`](examples/guarded-agent.ts).
 
 ### Scope calls to a task
@@ -131,6 +238,58 @@ const getTicket = guard(fw, "get_ticket", ({ id }) => tickets.get(id));
 ```
 
 This option applies to SDK-created firewalls. The host owns tool argument validation, routing, and the scope for each task. Calls in scope can repeat, subject to the firewall's limits. Use application-level idempotency for actions that should happen only once. The design draws on capability-based tool enforcement and recent evidence that a monitor's inputs can themselves carry prompt injections. [CaMeL](https://arxiv.org/abs/2503.18813) · [Agent-as-a-Proxy, revised November 2026](https://arxiv.org/abs/2602.05066v3)
+
+### Bind the destination while letting the agent draft text
+
+Use one SDK firewall per task. In this example the application chooses the ticket and recipient. The model can supply only the draft body and must repeat the fixed values exactly.
+
+```ts
+const fw = new Firewall({
+  taskActions: [{
+    tool: "send_email",
+    fixed: { to: ticket.customerEmail, ticket: ticket.id },
+    text: { body: 2048 },
+    ready: session => reviews.isCurrent(session, ticket.id),
+  }],
+});
+const send = guard(fw, "send_email", deliver, { session: taskId, approve: askReviewer });
+```
+
+- Each action matches one exact tool name and a complete JSON object. All fields are required. Extra fields such as `cc` are denied. Nested fixed values must match exactly. Text limits count UTF-8 bytes.
+- A call must match at least one action. An empty list denies everything. If you also configure `allowedCalls`, both lists restrict the call. Policy, detectors and delegation grants still apply.
+- Supply `ready` from trusted host state. It must be synchronous, read-only and safe to repeat on preview and after approval. Only literal `true` passes. A thrown exception fails closed. Keep transaction checks and idempotency at the destination.
+- Use text slots only for inert content. Length limits cannot verify truth, confidentiality or meaning. Keep commands, URLs, recipients and other authority-bearing values fixed. Validate content separately.
+- Local delegates use the same firewall. Token export is disabled for these tasks because a remote process cannot reproduce host callbacks. For the SDK MCP gateway pass the firewall as `fw` and use qualified names such as `mcp__mail__send_email`.
+
+Run `warden eval-actions` for a paired, offline regression check. It inspects simulated outbox writes and exits nonzero for a missed authorized draft or an unauthorized write in the scoped arm. Both arms use an always-approving reviewer. No email is sent.
+
+The design adapts [AgentCap](https://arxiv.org/abs/2611.00729v2) and [IntentFlow](https://arxiv.org/abs/2611.30745). The evaluation follows the distinction between approval and completed effects in [Auditable Authorization](https://arxiv.org/abs/2611.19237).
+
+### Verify tool effects before continuing
+
+Pass `verify` to `guard()` for operations that need independent confirmation. Read the destination using a trusted client. Check the intended record, version and content. A tool's own success message alone cannot establish delivery.
+
+```ts
+const save = guard(fw, "save_draft", writeDraft, {
+  session: "writer",
+  approve: askReviewer,
+  verify: async (expected, result) => {
+    const stored = await drafts.read(expected.ticket);
+    return stored.version === result.version && stored.body === expected.body;
+  },
+});
+```
+
+The verifier receives a copy of the checked input, the tool result and an operation ID. Only literal `true` releases the result. A mismatch or verifier exception raises `WardenOutcomeError`. A tool exception propagates. Any of these failures can follow a real write. Check the destination before retrying. Use idempotency keys and atomic conditions at the destination for concurrent workflows.
+
+With an `AuditLog`, each tracked operation links to the original decision hash. The log records dispatch before calling the tool. An interrupted dispatch, tool error, failed lookup or mismatch stays unresolved. Raw results and verifier exceptions are excluded from execution entries. The original decision still includes redacted arguments.
+
+```sh
+bun examples/verified-workflow.ts
+warden audit outcomes /path/to/audit.jsonl
+```
+
+The example prints the audit path. It first blocks an early ticket closure, then verifies a draft on disk before allowing closure. The CLI verifies the audit chain with the same key settings as `warden audit verify` and reports verified, blocked and unresolved operations. It exits nonzero for a broken chain, unresolved operations or no tracked operations. Coverage is limited to SDK calls using `verify`. A blocked record means the wrapper withheld dispatch. It cannot rule out writes made elsewhere.
 
 ## Policy
 
@@ -265,8 +424,12 @@ Read these numbers with their limits:
 
 - Shell analysis is static and pattern-based, not a full shell parser. Decoding covers the common tricks (see above), but a command that fetches its real payload at run time is caught only by its fetch-and-run shape, not by what it fetches. Run agents in a sandbox as well; the warden is a second layer.
 - The injection scanner is heuristic. It catches instructions addressed to agents, not every way text can persuade a model. Taint by tool kind still applies when the scanner sees nothing.
-- MCP tools are judged by their names and arguments (SQL, sharing, public flags), not by what the server does. Map tools explicitly in `policy.tools` when a name misleads.
+- MCP tools are judged by their names and arguments (SQL, sharing, public flags), not by what the server does. The gateway pins what a server *says* about a tool; a server can still change what the tool *does* without changing its metadata. Map tools explicitly in `policy.tools` when a name misleads.
+- The gateway speaks MCP's stdio transport. Remote (HTTP) servers are not proxied yet.
+- Pinning on first use trusts whatever the server shows the first time. Use `--new hold` for servers you have not reviewed.
 - Whether an **ask** prompts in Claude Code's bypass mode is not documented. A deny always holds.
+- Delegation in Claude Code relies on the `agent_id` that hooks receive inside a subagent (checked live with Claude Code 2.1.335 on PreToolUse, PostToolUse and SubagentStart). If a hook event arrives without it, the call is judged as the main session's: limits still apply, the subagent's grants do not.
+- Credential grants name files. Credential access through the shell (`cat .env`, `printenv`) or a cloud metadata endpoint counts as outside any grant that is not `["*"]`.
 
 ## License
 
