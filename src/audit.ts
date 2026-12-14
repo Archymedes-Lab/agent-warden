@@ -194,7 +194,19 @@ export interface VerifyResult {
 }
 
 export function verifyAudit(path: string, key?: string): VerifyResult {
-  const lines = readFileSync(path, "utf8").split("\n");
+  return verifyLines(readFileSync(path, "utf8"), key);
+}
+
+/** Verify and consume the same snapshot even if a writer is appending. */
+export function readVerifiedAudit(path: string, key?: string): AuditEntry[] {
+  const entries: AuditEntry[] = [];
+  const result = verifyLines(readFileSync(path, "utf8"), key, entries);
+  if (!result.ok) throw new Error(`audit verification failed at line ${result.badLine}: ${result.error}`);
+  return entries;
+}
+
+function verifyLines(text: string, key?: string, entries?: AuditEntry[]): VerifyResult {
+  const lines = text.split("\n");
   let prev = GENESIS;
   let seq = 0;
   let n = 0;
@@ -211,6 +223,7 @@ export function verifyAudit(path: string, key?: string): VerifyResult {
     if (entry.prev !== prev) return { ok: false, entries: n, badLine: i + 1, error: "chain broken: prev does not match the previous hash" };
     if (entry.seq !== seq) return { ok: false, entries: n, badLine: i + 1, error: `sequence gap: expected ${seq}, found ${entry.seq}` };
     if (digest(body, key) !== hash) return { ok: false, entries: n, badLine: i + 1, error: "hash mismatch: entry was altered" };
+    entries?.push(entry);
     prev = hash;
     seq++;
     n++;

@@ -96,7 +96,9 @@ export class McpGateway {
       return { toClient: this.error(id, why) };
     }
     if (this.opts.fw) {
-      const input = args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
+      if (args !== undefined && (!args || typeof args !== "object" || Array.isArray(args)))
+        return { toClient: this.error(id, "agent-warden refused tools/call: arguments must be an object") };
+      const input = (args ?? {}) as Record<string, unknown>;
       const fw = this.opts.fw;
       const call = { tool: this.qualified(tool), input };
       fw.peek(call, { session: this.session }); // cold work outside the lock

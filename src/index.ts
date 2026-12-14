@@ -1,3 +1,5 @@
+export { auditOutcomes, WardenOutcomeError } from "./outcomes.ts";
+export type { TaskAction } from "./task-actions.ts";
 export * from "./types.ts";
 export { Firewall, type FirewallOptions, type CheckOptions } from "./firewall.ts";
 export { DEFAULT_POLICY, resolvePolicy, tighten, ruleMatches, subagentGrants, type Policy, type PolicyInput, type Rule, type Match } from "./policy.ts";

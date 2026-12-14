@@ -1,3 +1,4 @@
+import { compileAction, type TaskAction } from "./task-actions.ts";
 import { homedir } from "node:os";
 import { isDeepStrictEqual } from "node:util";
 import { matchGlob } from "./glob.ts";
@@ -44,6 +45,8 @@ export interface FirewallOptions {
   halt?: HaltSource;
   /** Exact JSON tool calls authorized by the host for this task. An empty list denies every call. */
   allowedCalls?: readonly ToolCall[];
+  /** Host-bound actions. If allowedCalls is also set, both restrictions apply. */
+  taskActions?: readonly TaskAction[];
   /** HMAC key for delegation tokens (issueToken / adopt). */
   delegationKey?: string;
   /** Clock, for tests. */
@@ -79,6 +82,7 @@ export class Firewall {
   readonly store: SessionStore;
   readonly audit?: AuditLog;
   readonly halt?: HaltSource;
+  readonly #actions?: readonly ReturnType<typeof compileAction>[];
   readonly #allowedCalls?: readonly ToolCall[];
   readonly #delegationKey?: string;
   readonly now: () => number;
@@ -90,13 +94,14 @@ export class Firewall {
     this.store = opts.store ?? new MemorySessionStore();
     this.audit = opts.audit;
     this.halt = opts.halt;
+    this.#actions = opts.taskActions === undefined ? undefined : opts.taskActions.map(compileAction);
     this.#allowedCalls = opts.allowedCalls === undefined ? undefined : structuredClone(opts.allowedCalls);
     this.#delegationKey = opts.delegationKey;
     this.now = opts.now ?? Date.now;
   }
 
   get taskScoped(): boolean {
-    return this.#allowedCalls !== undefined;
+    return this.#allowedCalls !== undefined || this.#actions !== undefined;
   }
 
   context(cwd = this.cwd): DetectorContext {
@@ -116,6 +121,18 @@ export class Firewall {
     this.store.set(session, next);
     this.propagate(session, next, decision);
     this.log(call, decision);
+    return decision;
+  }
+
+  /** Recheck a pending guard approval without charging the same call twice. */
+  recheckApproval(call: ToolCall, prior: Decision): Decision {
+    const state = this.store.get(prior.session);
+    const { decision } = this.evaluate(call, state, prior.session, undefined, prior);
+    if (!isDeepStrictEqual(state.lineage, prior.lineage ?? []) || !state.calls) {
+      decision.verdict = "deny";
+      decision.reasons.unshift("session reset or delegation changed during approval");
+    }
+    if (decision.verdict === "deny") this.log(call, decision);
     return decision;
   }
 
@@ -218,7 +235,7 @@ export class Firewall {
       if (g.expiresAt !== undefined && now >= g.expiresAt) reasons.push(`delegation to ${g.holder} has expired`);
     }
     const granted = reasons.length === 0;
-    const grants = granted ? [...P.grants, ...entries] : [];
+    const grants = granted ? [...this.effectiveGrants(parent, P), ...entries] : [];
     if (granted) {
       const s = freshDelegate();
       s.parent = parent;
@@ -250,16 +267,21 @@ export class Firewall {
 
   /** A signed token that lets another process or agent enforce this delegation. */
   issueToken(child: string, key = this.#delegationKey): string {
+    if (this.#actions) throw new Error("task actions depend on local host state and cannot be exported");
     if (!key) throw new Error("issueToken needs a delegationKey");
     const s = this.store.get(child);
     if (!s.parent) throw new Error(`${child} is not a delegate session`);
+    const stop = this.ancestry(child, s);
+    if (stop) throw new Error(`cannot export stopped delegation: ${stop.reason}`);
+    const grants = [...this.effectiveGrants(child, s)];
+    if (this.#allowedCalls) grants.push({ holder: child, source: "task", calls: [...this.#allowedCalls] });
     return encodeDelegationToken(
       {
         v: 1,
         child,
         parent: s.parent,
         lineage: s.lineage,
-        grants: s.grants,
+        grants,
         dirt: { tainted: s.tainted, taintSources: s.taintSources, secretsTouched: s.secretsTouched, injection: s.injection },
         iat: this.now(),
       },
@@ -282,17 +304,21 @@ export class Firewall {
     if (p.lineage.length > this.policy.delegation.maxDepth) reasons.push(`delegation depth ${p.lineage.length} exceeds the limit of ${this.policy.delegation.maxDepth}`);
     const existing = this.store.get(p.child);
     const known = inUse(existing);
-    if (known && existing.lineage.join("\u0000") !== p.lineage.join("\u0000")) reasons.push(`session ${p.child} already exists with a different lineage`);
+    if (known && !isDeepStrictEqual(existing.lineage, p.lineage)) reasons.push(`session ${p.child} already exists with a different lineage`);
     const granted = reasons.length === 0;
-    if (granted && !known) {
-      const s = freshDelegate();
+    if (granted) {
+      // Refreshing an existing session can only add restrictions and exposure.
+      const s = existing;
       s.parent = p.parent;
       s.lineage = p.lineage;
-      s.grants = p.grants.map((g) => ({ ...cleanGrant(g), holder: g.holder, source: "token" }));
-      s.tainted = p.dirt.tainted;
-      s.taintSources = p.dirt.taintSources;
-      s.secretsTouched = p.dirt.secretsTouched;
-      s.injection = p.dirt.injection;
+      for (const grant of p.grants) {
+        const g = { ...cleanGrant(grant), holder: grant.holder, source: "token" };
+        if (!s.grants.some(old => isDeepStrictEqual(old, g))) s.grants.push(g);
+      }
+      s.tainted ||= p.dirt.tainted;
+      s.taintSources = unique([...s.taintSources, ...p.dirt.taintSources]);
+      s.secretsTouched ||= p.dirt.secretsTouched;
+      s.injection ||= p.dirt.injection;
       this.store.set(p.child, s);
     }
     this.audit?.append({
@@ -306,7 +332,8 @@ export class Firewall {
       tainted: p.dirt.tainted,
       input: { parent: p.parent, lineage: p.lineage, grants: p.grants },
     });
-    return { granted, parent: p.parent, child: p.child, lineage: p.lineage, grants: p.grants, expiresAt: exp, reasons };
+    const grants = granted ? this.effectiveGrants(p.child, existing) : p.grants;
+    return { granted, parent: p.parent, child: p.child, lineage: p.lineage, grants, expiresAt: earliestExpiry(grants), reasons };
   }
 
   /**
@@ -321,7 +348,7 @@ export class Firewall {
     for (const id of state.lineage) {
       const a = id === session ? state : this.store.get(id);
       for (const g of a.grants) {
-        if (g.holder !== id) continue;
+        if (g.holder !== id && !a.lineage.includes(g.holder)) continue;
         const k = `${g.holder}\u0000${JSON.stringify(cleanGrant(g))}`;
         if (!seen.has(k)) {
           seen.add(k);
@@ -376,7 +403,7 @@ export class Firewall {
   }
 
   private log(call: ToolCall, d: Decision): void {
-    this.audit?.append({
+    const entry = this.audit?.append({
       session: d.session,
       tool: call.tool,
       kind: d.kind,
@@ -387,9 +414,10 @@ export class Firewall {
       tainted: d.tainted,
       input: call.input,
     });
+    if (entry) d.auditHash = entry.hash;
   }
 
-  private evaluate(call: ToolCall, state: SessionState, session: string, cwd?: string): { decision: Decision; next: SessionState } {
+  private evaluate(call: ToolCall, state: SessionState, session: string, cwd?: string, prior?: Decision): { decision: Decision; next: SessionState } {
     const p = this.policy;
     const ctx = this.context(cwd);
     const norm: NormalizedCall = normalize(call, p.tools);
@@ -426,9 +454,11 @@ export class Firewall {
       };
     }
 
-    const outsideTask = this.#allowedCalls !== undefined && !this.#allowedCalls.some(
+    const outsideExact = this.#allowedCalls !== undefined && !this.#allowedCalls.some(
       (allowed) => allowed.tool === call.tool && isDeepStrictEqual(allowed.input, call.input),
     );
+
+    const outsideTask = outsideExact || (this.#actions !== undefined && !this.#actions.some(matches => matches(call, session)));
 
     let findings: Finding[] = runDetectors(norm, ctx, p.detectors.disable);
     const next: SessionState = structuredClone(state);
@@ -507,19 +537,21 @@ export class Firewall {
     const root = state.lineage.length ? this.store.get(state.lineage[0]!).subtree : state.subtree;
     const treeCalls = Math.max(root.calls, state.calls);
     const scope = state.lineage.length ? "session tree" : "session";
-    if (treeCalls + 1 > p.limits.maxCalls)
+    // check() has already charged a pending approval to every ancestor.
+    const reserved = prior ? 1 : 0;
+    if (treeCalls + 1 - reserved > p.limits.maxCalls)
       findings.push({ tag: "rate_limit", severity: "critical", detail: `${scope} exceeded ${p.limits.maxCalls} calls`, detector: "limits" });
     const tagsNow = new Set(findings.map((f) => f.tag));
     for (const [tag, max] of Object.entries(p.limits.perTag)) {
       const used = Math.max(root.tags[tag as never] ?? 0, state.tagCounts[tag as never] ?? 0);
-      if (tagsNow.has(tag as never) && used + 1 > (max as number))
+      if (tagsNow.has(tag as never) && used + (prior?.findings.some(f => f.tag === tag) ? 0 : 1) > (max as number))
         findings.push({ tag: "rate_limit", severity: "critical", detail: `${scope} exceeded ${max} ${tag} actions`, detector: "limits" });
     }
 
     // 7b. Delegation grants: every grant on the chain must allow the call.
     const grants = this.effectiveGrants(session, state);
     const outsideGrant = grants.length
-      ? grantFindings(call, norm, findings, grants, ctx, (h) => (h === session ? state.subtree.calls : this.store.get(h).subtree.calls), this.now())
+      ? grantFindings(call, norm, findings, grants, ctx, (h) => (h === session ? state.subtree.calls : this.store.get(h).subtree.calls) - reserved, this.now())
       : [];
     findings.push(...outsideGrant);
     for (const f of outsideGrant) tagsNow.add(f.tag);

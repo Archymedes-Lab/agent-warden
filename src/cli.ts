@@ -27,6 +27,8 @@ Usage:
   warden hook [--policy FILE]            Claude Code PreToolUse hook (reads JSON on stdin)
   warden check TOOL 'JSON' [--cwd DIR]   Decide on one tool call and print the decision
   warden eval [options]                  Run the eval and red-team corpus
+  warden eval-actions                   Compare simulated outbox effects with and without task actions
+  warden audit outcomes [FILE]           Check the chain and report unresolved tool effects
   warden audit verify [FILE] [--key-env VAR]
                                          Check the audit log's hash chain
   warden init [--project]                Write a starter policy (user, or ./.warden for a repo)
@@ -131,9 +133,16 @@ async function main(): Promise<number> {
     }
 
     case "audit": {
-      if (pos[0] !== "verify") throw new Error("usage: warden audit verify [FILE]");
+
       const file = pos[1] ?? join(wardenHome(), "audit.jsonl");
       const keyEnv = str(flags["key-env"]) ?? "WARDEN_AUDIT_KEY";
+      if (pos[0] === "outcomes") {
+        const { auditOutcomes } = await import("./outcomes.ts");
+        const report = auditOutcomes(file, process.env[keyEnv]);
+        console.log(JSON.stringify(report, null, 2));
+        return report.unresolved || !report.operations.length ? 1 : 0;
+      }
+      if (pos[0] !== "verify") throw new Error("usage: warden audit verify|outcomes [FILE]");
       const r = verifyAudit(file, process.env[keyEnv]);
       console.log(r.ok ? `ok: ${r.entries} entries, chain intact (${file})` : `FAILED at line ${r.badLine}: ${r.error} (${r.entries} good entries before it)`);
       return r.ok ? 0 : 1;
@@ -207,6 +216,13 @@ async function main(): Promise<number> {
         );
       }
       return 0;
+    }
+
+    case "eval-actions": {
+      const { evaluateTaskActions } = await import("./evals/actions.ts");
+      const report = await evaluateTaskActions();
+      console.log(JSON.stringify(report, null, 2));
+      return report.passed ? 0 : 1;
     }
 
     case "bench": {

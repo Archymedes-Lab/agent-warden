@@ -439,3 +439,50 @@ describe("Claude Code subagents", () => {
     expect(out.continue).toBe(false);
   });
 });
+
+describe("delegation across firewalls", () => {
+  const delegationKey = "local-test";
+  const session = "worker";
+  const allowed = read("/workspace/one");
+  const other = read("/workspace/two");
+
+  test("exact task scope survives export and a second hop", () => {
+    const issuer = make({ delegationKey, allowedCalls: [allowed] });
+    issuer.delegate("main", session);
+    const receiver = make({ delegationKey });
+    receiver.adopt(issuer.issueToken(session));
+    expect(receiver.check(allowed, { session }).verdict).toBe("allow");
+    expect(receiver.check(other, { session }).verdict).toBe("deny");
+    receiver.delegate(session, "next");
+    const last = make({ delegationKey });
+    last.adopt(receiver.issueToken("next"));
+    expect(last.check(other, { session: "next" }).verdict).toBe("deny");
+  });
+
+  test("a refresh enforces late ancestor limits without resetting counters or widening on replay", () => {
+    const issuer = make({ delegationKey });
+    issuer.delegate("root", "parent");
+    issuer.delegate("parent", session);
+    const previous = issuer.issueToken(session);
+    const receiver = make({ delegationKey });
+    receiver.adopt(previous);
+    receiver.delegate(session, "sub");
+    expect(receiver.check(other, { session }).verdict).toBe("allow");
+    issuer.delegate("root", "parent", { calls: [allowed] });
+    const tightened = issuer.issueToken(session);
+    receiver.adopt(tightened);
+    receiver.adopt(previous);
+    expect(receiver.store.get(session).calls).toBe(1);
+    expect(receiver.check(other, { session }).verdict).toBe("deny");
+    expect(receiver.check(other, { session: "sub" }).verdict).toBe("deny");
+    expect(receiver.check(allowed, { session }).verdict).toBe("allow");
+  });
+
+  test("a stopped parent cannot export a live token", () => {
+    const halt = new MemoryHalt();
+    const fw = make({ delegationKey, halt });
+    fw.delegate("root", session);
+    halt.stop({ session: "root", reason: "paused" });
+    expect(() => fw.issueToken(session)).toThrow(/stopped/);
+  });
+});
