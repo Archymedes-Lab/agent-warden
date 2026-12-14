@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { GITHUB, NAV, breadcrumbs, isActive, search } from "@/lib/site";
+import { version } from "@/lib/release";
 import { Icon, Logo } from "./ui";
 
 /** App shell: fixed sidebar (drawer on mobile), top bar with breadcrumbs and command search. */
@@ -56,8 +57,8 @@ function Sidebar({ path }: { path: string }) {
       </nav>
       <div className="side-foot">
         <div className="side-label">Status</div>
-        <div className="side-status"><span className="tag ok">agent-warden</span><span className="mono mute">open source</span></div>
-        <div className="side-status"><span className="tag warn">Experiments</span><span className="mono mute">planned</span></div>
+        <Link href="/agent-warden/" className="side-status"><span className="tag ok">Agent Warden</span><span className="mono mute">v{version}</span></Link>
+        <div className="side-status"><span className="tag warn">Live evals</span><span className="mono mute">planned</span></div>
         <a className="side-gh" href={GITHUB}><Icon name="github" size={16} /> Archymedes-Lab/agent-warden</a>
       </div>
     </aside>

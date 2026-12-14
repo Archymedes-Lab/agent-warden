@@ -84,3 +84,16 @@ describe.if(existsSync(out))("built site links", () => {
     expect(existsSync(path.join(out, "robots.txt"))).toBe(true);
   });
 });
+
+describe.if(existsSync(out))("Agent Warden release", () => {
+  test("links the versioned package and its checksum from the release page", () => {
+    const home = readFileSync(path.join(out, "index.html"), "utf8");
+    const page = readFileSync(path.join(out, "agent-warden/index.html"), "utf8");
+    expect(home).toContain('href="/agent-warden/"');
+    expect(home).not.toContain("npx agent-warden");
+    expect(page).toContain("/releases/download/v0.2.0/agent-warden-0.2.0.tgz");
+    expect(page).toContain("/releases/download/v0.2.0/SHA256SUMS");
+    expect(page).toContain("simulated outbox");
+    expect(search("verified outcomes")[0]?.href).toBe("/agent-warden/");
+  });
+});

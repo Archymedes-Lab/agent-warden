@@ -9,7 +9,7 @@ const plex = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variabl
 
 export const viewport = { themeColor: "#f7f7f4", colorScheme: "light" as const };
 
-const description = "Practical AI safety for agents: proof-carrying actions, provenance forensics, constraint half-life, runtime safety cases. Open source, with working tools.";
+const description = "Download Agent Warden for task authorization and verified tool outcomes. Explore open-source agent safety research and browser tools.";
 export const metadata: Metadata = {
   metadataBase: new URL("https://safety.archymedes.xyz"),
   title: { default: "Archymedes Safety · Verifiable Agency", template: "%s · Archymedes Safety" },

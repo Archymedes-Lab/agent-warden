@@ -225,7 +225,7 @@ main { flex: 1; padding-bottom: 96px; }
   .cmd { width: 240px; }
 }
 @media (max-width: 960px) {
-  .shell { grid-template-columns: 1fr; }
+  .shell { grid-template-columns: minmax(0, 1fr); }
   .sidebar { position: fixed; left: 0; top: 0; width: 288px; transform: translateX(-100%); transition: transform 200ms ease; }
   .drawer-open .sidebar { transform: none; box-shadow: 0 0 48px rgba(17, 18, 20, .18); }
   .scrim { display: block; position: fixed; inset: 0; background: rgba(17, 18, 20, .24); z-index: 35; }
@@ -248,4 +248,24 @@ main { flex: 1; padding-bottom: 96px; }
   table.rank .hide-sm { display: none; }
   .cards.three, .cards { grid-template-columns: 1fr !important; }
   .card .big { font-size: 40px; line-height: 48px; }
+}
+
+.release-summary { display: flex; flex-direction: column; justify-content: center; }
+.release-summary h2 { font: 300 26px/32px var(--font-sans); margin: 16px 0 20px; }
+.release-summary .btn { margin-top: 22px; align-self: flex-start; }
+.release-summary .c { color: #b7bdc7; margin-bottom: 8px; }
+.release-page pre { min-height: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.release-page .rank { table-layout: fixed; overflow-wrap: anywhere; }
+.release-page .rank th:first-child { width: 42%; }
+.release-page .rank th:last-child { padding-right: 0; }
+.release-page .card p { color: var(--ink-2); }
+@media (max-width: 960px) {
+  .grid12 { grid-template-columns: minmax(0, 1fr); }
+  .release-page .rank th { letter-spacing: .07em; padding-right: 6px; }
+}
+@media (max-width: 460px) {
+  .foot-grid { grid-template-columns: minmax(0, 1fr); }
+  .release-summary, .release-page pre { padding: 16px; font-size: 12px; }
+  .release-page .rank th { font-size: 10px; }
+  .release-page .rank th:first-child { width: 38%; }
 }

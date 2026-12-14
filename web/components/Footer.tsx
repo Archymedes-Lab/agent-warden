@@ -9,7 +9,7 @@ export function Footer() {
       <div className="foot-grid">
         <div>
           <Logo />
-          <p className="mute" style={{ maxWidth: "34ch", marginTop: 16 }}>Practical AI safety for agents. Every action provable before it runs and reconstructible after it runs.</p>
+          <p className="mute" style={{ maxWidth: "34ch", marginTop: 16 }}>Open-source tools for checking agent permissions and verifying the effects of tool calls.</p>
         </div>
         {cols.map((c) => (
           <div key={c.href}>
@@ -20,6 +20,7 @@ export function Footer() {
         <div>
           <div className="label">Lab</div>
           <ul>
+            <li><Link href="/agent-warden/">Agent Warden</Link></li>
             <li><Link href="/method/">Method</Link></li>
             <li><Link href="/about/">About</Link></li>
             <li><a href={GITHUB}>GitHub</a></li>

@@ -25,6 +25,7 @@ export const TOOLS: (NavItem & { id: string; framework: string })[] = [
 
 export const NAV: NavItem[] = [
   { href: "/", title: "Overview", icon: "home", blurb: "The Verifiable Agency agenda at a glance." },
+  { href: "/agent-warden/", title: "Agent Warden", icon: "shield", blurb: "Download agent-warden v0.2.0, install the CLI and review task authorization and verified outcomes." },
   {
     href: "/research/", title: "Research", icon: "flask", blurb: "Three programmes and the ranking of fourteen directions.",
     children: RESEARCH.map((w) => ({ href: `/research/${w.id}/`, title: w.title, blurb: w.oneLine })),

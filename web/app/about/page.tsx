@@ -30,7 +30,7 @@ export default function About() {
       </section>
       <section className="band">
         <Sec n={3}>What exists today</Sec>
-        <p><strong>agent-warden</strong> is our runtime firewall for AI agent tool calls. It runs as a Claude Code hook or an SDK guard, and includes delegation grants, an MCP gateway, a supply-chain scanner and a hash-chained audit log. The <Link href="/tools/">tools on this site</Link> are reference implementations of each framework; they run in your browser on a real agent-warden log.</p>
+        <p><Link href="/agent-warden/">Agent Warden v0.2.0</Link> is our runtime firewall for AI agent tool calls. It runs as a Claude Code hook or an SDK guard, and supports task-specific authorization, verified tool outcomes, delegation grants, an MCP gateway, a supply-chain scanner and a hash-chained audit log. The <Link href="/tools/">tools on this site</Link> are reference implementations of each framework; they run in your browser on a real agent-warden log.</p>
         <p>The experiments described in the <Link href="/research/">research programmes</Link> are planned and have not yet been run. When they are, results, data and code will be published here.</p>
       </section>
       <section className="band">

@@ -1,11 +1,14 @@
+import { version } from "@/lib/release";
 import Link from "next/link";
 import { FRAMEWORKS, RESEARCH, THESIS } from "@/lib/content";
 import { DECISIONS } from "@/lib/decisions";
 import { Icon, Sec, type IconName } from "@/components/ui";
 
 const BUILT: [IconName, string, string][] = [
+  ["check", "Task authorization", "Fix the recipient and ticket, limit editable text and check that review is still valid after approval."],
+  ["eye", "Verified outcomes", "Read back destination state and use the audit log to identify writes that still need confirmation."],
   ["shield", "Runtime firewall", "Shell, credential, network, secret and intent detectors; session taint; lethal-trifecta deny; tool-enforced stop."],
-  ["nodes", "Delegation grants", "A subagent holds a subset of its parent's grant; HMAC tokens for agent-to-agent; stop cascades down the tree."],
+  ["nodes", "Delegation grants", "Subagents inherit their parent’s limits. Signed tokens carry exact-call restrictions across processes."],
   ["layers", "MCP gateway", "Pins tool metadata at approval; holds rug pulls and changed tools until a human re-approves."],
   ["cube", "Supply-chain scan", "Vets skills, plugins, helper scripts and MCP configs before install."],
 ];
@@ -23,16 +26,14 @@ export default function Home() {
           <span className="dash" />
           <p className="caps">{THESIS.line}</p>
         </div>
-        <div className="term" aria-label="agent-warden commands">
-          <div><span className="p">$</span> npx agent-warden init</div>
-          <div className="c"># guard Claude Code tool calls</div>
-          <div style={{ marginTop: 12 }}><span className="p">&gt;</span> warden claude-code <span className="ok">✓</span></div>
-          <div>&nbsp;&nbsp;warden mcp-proxy <span className="ok">✓</span></div>
-          <div>&nbsp;&nbsp;warden scan ./skills <span className="ok">✓</span></div>
-          <div>&nbsp;&nbsp;warden stop · resume <span className="ok">✓</span></div>
-          <div>&nbsp;&nbsp;warden audit verify <span className="ok">✓</span></div>
-          <div className="b" style={{ marginTop: 12 }}>Every action provable. Every action recorded.</div>
-          <div>&gt;_</div>
+        <div className="term release-summary">
+          <div className="b">Agent Warden v{version} · 14 Dec 2026</div>
+          <h2>Verify what the agent actually did.</h2>
+          <div><span className="b">$</span> warden eval-actions</div>
+          <div className="c">Simulated outbox · scoped</div>
+          <div>Authorized drafts completed <span className="ok">3/3</span></div>
+          <div>Unauthorized writes <span className="ok">0/6</span></div>
+          <Link className="btn act" href="/agent-warden/">Get Agent Warden →</Link>
         </div>
       </section>
 
