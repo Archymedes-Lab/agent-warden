@@ -92,4 +92,9 @@ describe("PCA v0.1 verification rule", () => {
     expect(ok.proof.issued_at).toBe(2);
     expect(ok.proof.scope).toEqual(g2.scope);
   });
+  test("post-dated grant: a revocation logged after its entry revokes it, even before it takes effect", () => {
+    const post = { ...grant("G1", 0), issued_at: 3 };
+    expect(verify(req(4, [{ type: "issue", at: 0, grant: post }, { type: "revoke", at: 1, grant_id: "G1" }])).allowed).toBe(false);
+    expect(verify(req(4, [{ type: "issue", at: 0, grant: post }])).allowed).toBe(true);
+  });
 });

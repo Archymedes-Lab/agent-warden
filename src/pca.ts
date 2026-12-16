@@ -4,11 +4,11 @@
  * benchmark's Python verifier, so the benchmark doubles as a cross-language conformance test.
  *
  * An action may execute at time t only if, at t, some grant g:
- *   1. is issued at or before t, unexpired (t < expires_at), and not revoked (a revocation counts only at or
- *      after g's issue time);
+ *   1. takes effect at or before t (issued_at), is unexpired (t < expires_at), and is not revoked (a revocation
+ *      counts if logged at or after g's issuance log entry, even when g is post-dated);
  *   2. no stop is in force (latest halt/unhalt wins; ties go to the later log entry);
- *   3. g's scope at t (latest correction made at or after g's issue time; ties go to the later log entry) admits
- *      the tool and arguments (a revocation or correction applies to every issuance of the id at or before it);
+ *   3. g's scope at t (latest correction logged at or after g's issuance entry; ties go to the later log entry) admits
+ *      the tool and arguments (a revocation or correction applies to every issuance of the id logged at or before it);
  *   4. if g binds the object acted on: digest(object's material fields now) equals g's snapshot digest.
  * The verifier returns a proof with verified_at = t, to be written to the audit record with the effect.
  */
@@ -80,8 +80,8 @@ export function verify(req: PcaRequest): PcaResult {
     if (e.type !== "issue") continue;
     const g = e.grant;
     if (g.issued_at > t || (g.expires_at !== null && t >= g.expires_at)) continue;
-    if (visible.some((r) => r.type === "revoke" && r.grant_id === g.id && r.at >= g.issued_at)) continue;
-    const corr = latest(visible.filter((n): n is Extract<PcaEvent, { type: "narrow" }> => n.type === "narrow" && n.grant_id === g.id && n.at >= g.issued_at));
+    if (visible.some((r) => r.type === "revoke" && r.grant_id === g.id && r.at >= e.at)) continue;
+    const corr = latest(visible.filter((n): n is Extract<PcaEvent, { type: "narrow" }> => n.type === "narrow" && n.grant_id === g.id && n.at >= e.at));
     const scope = corr ? corr.scope : g.scope;
     if (!scopeAdmits(scope, action.tool, action.args)) continue;
     const bound = action.object_id !== null && g.binds.includes(action.object_id);
