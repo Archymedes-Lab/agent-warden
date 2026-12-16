@@ -97,4 +97,9 @@ describe("PCA v0.1 verification rule", () => {
     expect(verify(req(4, [{ type: "issue", at: 0, grant: post }, { type: "revoke", at: 1, grant_id: "G1" }])).allowed).toBe(false);
     expect(verify(req(4, [{ type: "issue", at: 0, grant: post }])).allowed).toBe(true);
   });
+  test("post-dated grant: a correction logged after its entry narrows it before it takes effect", () => {
+    const post = { ...grant("G1", 0), issued_at: 3 };
+    const n200: PcaEvent = { type: "narrow", at: 1, grant_id: "G1", scope: { tool: "pay", match: [], ceiling: [["amount", 200]] } };
+    expect(verify(req(4, [{ type: "issue", at: 0, grant: post }, n200])).allowed).toBe(false);
+  });
 });
