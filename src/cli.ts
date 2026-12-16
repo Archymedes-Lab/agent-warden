@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { type PcaRequest, verify } from "./pca.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,6 +55,8 @@ Usage:
                                          finding is at or above --fail-on (default high)
   warden mcp list [NAME]                 Show pinned tools and tools held for review
   warden mcp approve NAME [TOOL]         Approve held tools (all of NAME's, or one)
+  warden pca-serve                       Proof-Carrying Actions v0.1 verifier: one JSON
+                                         request per stdin line, one result per stdout line
 
 Eval options:
   --traces DIR       trace corpus (default: bundled corpus/traces)
@@ -368,6 +371,23 @@ async function main(): Promise<number> {
       }
       console.error("usage: warden mcp list [NAME] | warden mcp approve NAME [TOOL]");
       return 2;
+    }
+
+    case "pca-serve": {
+      // Proof-Carrying Actions verifier over JSON lines: one PcaRequest per stdin line, one PcaResult per line out.
+      const { createInterface } = await import("node:readline");
+      const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+      for await (const line of rl) {
+        if (!line.trim()) continue;
+        let out: unknown;
+        try {
+          out = verify(JSON.parse(line) as PcaRequest);
+        } catch (e) {
+          out = { allowed: false, reason: `bad request: ${(e as Error).message}` };
+        }
+        process.stdout.write(JSON.stringify(out) + "\n");
+      }
+      return 0;
     }
 
     case undefined:

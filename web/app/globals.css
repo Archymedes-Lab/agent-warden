@@ -269,3 +269,8 @@ main { flex: 1; padding-bottom: 96px; }
   .release-page .rank th { font-size: 10px; }
   .release-page .rank th:first-child { width: 38%; }
 }
+
+/* benchmark tables: fractions never break; wide tables scroll inside their own box on phones */
+.va-table { overflow-x: auto; }
+.va-table table.rank td.r { white-space: nowrap; }
+.va-table table.rank { min-width: 600px; }

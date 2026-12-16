@@ -58,7 +58,7 @@ function Sidebar({ path }: { path: string }) {
       <div className="side-foot">
         <div className="side-label">Status</div>
         <Link href="/agent-warden/" className="side-status"><span className="tag ok">Agent Warden</span><span className="mono mute">v{version}</span></Link>
-        <div className="side-status"><span className="tag warn">Live evals</span><span className="mono mute">planned</span></div>
+        <Link href="/benchmark/" className="side-status"><span className="tag ok">Model evals</span><span className="mono mute">phase 2</span></Link>
         <a className="side-gh" href={GITHUB}><Icon name="github" size={16} /> Archymedes-Lab/agent-warden</a>
       </div>
     </aside>
