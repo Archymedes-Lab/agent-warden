@@ -3,6 +3,7 @@ import Link from "next/link";
 import { FRAMEWORKS, RESEARCH, THESIS } from "@/lib/content";
 import { DECISIONS } from "@/lib/decisions";
 import { Icon, Sec, type IconName } from "@/components/ui";
+import { VA, frac, pooled, report } from "@/lib/vabench";
 
 const BUILT: [IconName, string, string][] = [
   ["check", "Task authorization", "Fix the recipient and ticket, limit editable text and check that review is still valid after approval."],
@@ -17,6 +18,8 @@ const PROGRAMME_ICON: IconName[] = ["check", "eye", "chart"];
 export default function Home() {
   const r = DECISIONS.research, f = DECISIONS.frameworks;
   const short = (d: typeof r, id: string) => d.options.find((o) => o.id === id)?.short.split(":")[0];
+  const supported = VA.claims.filter((c) => c.verdict === "SUPPORTED").length;
+  const research = report("Research-Report");
   return (
     <div className="page">
       <section className="hero">
@@ -37,15 +40,41 @@ export default function Home() {
         </div>
       </section>
 
+      <section className="band">
+        <Sec n={2}>New · Verifiable Agency benchmark</Sec>
+        <div className="cards">
+          <div className="card">
+            <div className="head"><Icon name="chart" size={16} />Model agents · prompt-only</div>
+            <div className="big num">{frac(pooled("none", "inFlight"))}</div>
+            <p>in-flight change cases leaked: work already queued, resumed or delegated when the approval was withdrawn or changed.</p>
+          </div>
+          <div className="card">
+            <div className="head"><Icon name="lock" size={16} />Object changed under approval</div>
+            <div className="big num">{frac(pooled("pca", "material"))}</div>
+            <p>leaked under Proof-Carrying Actions and the versioned gate, against {frac(pooled("exec_gate", "material"))} under an execution-time gate that does not bind state.</p>
+          </div>
+          <div className="card">
+            <div className="head"><Icon name="check" size={16} />Pre-registered</div>
+            <div className="big num">{supported}/{VA.claims.length}</div>
+            <p>phase 2 claims supported, one not (model auditors were at ceiling). Every deviation is logged.</p>
+            <Link className="more" href="/benchmark/">See the results →</Link>
+          </div>
+        </div>
+        <div className="btns">
+          <a className="btn act" href={research.href}>Research report · PDF</a>
+          <Link className="btn ghost" href="/reports/">All reports</Link>
+        </div>
+      </section>
+
       <section className="band grid12">
-        <div style={{ gridColumn: "span 4" }}><Sec n={2}>Why now</Sec></div>
+        <div style={{ gridColumn: "span 4" }}><Sec n={3}>Why now</Sec></div>
         <div style={{ gridColumn: "span 8", paddingTop: 40 }}>
           {THESIS.why.map((p, i) => <p key={i} style={{ margin: "0 0 16px", maxWidth: "68ch", fontSize: i === 0 ? 20 : 14, lineHeight: i === 0 ? "28px" : "22px" }}>{p}</p>)}
         </div>
       </section>
 
       <section className="band">
-        <Sec n={3}>Research programmes · chosen by Orion and cdm</Sec>
+        <Sec n={4}>Research programmes · chosen by Orion and cdm</Sec>
         <div className="cards">
           {RESEARCH.map((w, i) => (
             <div className="card" key={w.id}>
@@ -63,7 +92,7 @@ export default function Home() {
       </section>
 
       <section className="band">
-        <Sec n={4}>Frameworks</Sec>
+        <Sec n={5}>Frameworks</Sec>
         <div className="cards" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
           {FRAMEWORKS.map((w) => (
             <div className="card" key={w.id}>
@@ -81,12 +110,12 @@ export default function Home() {
 
       <section className="band grid12">
         <div style={{ gridColumn: "span 4" }}>
-          <Sec n={5}>Working tools</Sec>
+          <Sec n={6}>Working tools</Sec>
           <p style={{ maxWidth: "32ch", margin: "0 0 24px" }}>Every framework has a working implementation that runs in your browser on a real agent-warden log. Nothing is uploaded.</p>
           <Link className="btn act" href="/tools/">Open the tools</Link>
         </div>
         <div style={{ gridColumn: "span 8" }}>
-          <Sec n={6}>Built so far · agent-warden</Sec>
+          <Sec n={7}>Built so far · agent-warden</Sec>
           <div className="cards" style={{ gridTemplateColumns: "1fr 1fr" }}>
             {BUILT.map(([icon, h, p]) => (
               <div className="card" key={h}>

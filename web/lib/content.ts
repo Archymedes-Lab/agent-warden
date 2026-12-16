@@ -52,7 +52,12 @@ export const RESEARCH: Writeup[] = [
       { h: "Why it is new", p: [
         "Capability systems such as CaMeL separate control flow from data, and IETF drafts (OpenA2A AAP) define scoped grant tokens. Neither ties an individual call to the human text that justifies it, or makes that link a checkable artefact that is logged with the call. The verifier is model-free, so its guarantees do not depend on model alignment.",
       ] },
-      { h: "Status", p: ["A reference verifier is live in this site (the Proof checker on the Tools page). It has property tests for glob-subsumption soundness and verdict monotonicity, plus one mutation check per obligation. agent-warden already enforces obligation P through delegation grants."] },
+      { h: "Status · December 2026", p: [
+        "**Specification v0.1 is published**, with a benchmark that serves as its conformance suite (see the [benchmark](/benchmark/) and the [reports](/reports/)). v0.1 covers the time and permission side of the proof: at the moment of execution, on every path including queued, resumed and delegated work, the grant must still be live, unexpired, uncorrected past the action and not stopped, and the object acted on must still match a digest of what the human approved. The proof is written to the audit record so an independent reviewer can check it.",
+        "**The warrant obligation (W) is not in v0.1.** Quoting the user's request as justification remains the hypothesis on this page and is planned for a later version.",
+        "agent-warden's TypeScript verifier (`warden pca-serve`) passes the v0.1 conformance suite with zero differences from the Python reference. An honest caveat from the benchmark: a simpler execution-time gate with a version check prevents the same leaks. PCA's distinct contribution is the self-contained, checkable record and the conformance suite.",
+        "The in-browser Proof checker on the Tools page still checks the original four obligations (W, A, P, T) of this proposal.",
+      ] },
     ],
   },
   {

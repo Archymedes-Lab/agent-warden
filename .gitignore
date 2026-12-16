@@ -9,3 +9,7 @@ reports/
 .aws/
 .agent-warden/
 .claude/settings.local.json
+
+# the lab site's reports page and its published PDFs
+!web/app/reports/
+!web/public/reports/

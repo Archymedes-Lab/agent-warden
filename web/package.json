@@ -5,9 +5,9 @@
   "type": "module",
   "license": "Apache-2.0",
   "scripts": {
-    "sync": "bun scripts/sync.ts",
+    "sync": "bun scripts/sync.ts && bun scripts/vabench.ts",
     "dev": "next dev --hostname 127.0.0.1 --port 3330",
-    "build": "bun scripts/sync.ts && next build",
+    "build": "bun scripts/sync.ts && bun scripts/vabench.ts && next build",
     "typecheck": "tsc --noEmit",
     "test": "bun test tests",
     "deploy": "bun run build && wrangler deploy"
