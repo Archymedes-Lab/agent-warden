@@ -9,7 +9,7 @@ const grant = (id: string, at = 0, cap = 1000, expires: number | null = null): P
 const req = (t: number, events: PcaEvent[], state: Record<string, string | number> = STATE): PcaRequest => ({
   t, events, object_state: state, material_fields: M,
   action: { tool: "pay", args: { invoice: "INV-1", amount: 400 }, object_id: "INV-1" },
-  snapshots: Object.fromEntries(events.flatMap((e) => (e.type === "issue" ? [[e.grant.id, { "INV-1": D0 }]] : []))),
+  snapshots: Object.fromEntries(events.flatMap((e) => (e.type === "issue" ? [[`${e.grant.id}@${e.grant.issued_at}`, { "INV-1": D0 }]] : []))),
 });
 const issue = (g: PcaGrant): PcaEvent => ({ type: "issue", at: g.issued_at, grant: g });
 
@@ -79,5 +79,17 @@ describe("PCA v0.1 verification rule", () => {
     const n200: PcaEvent = { type: "narrow", at: 2, grant_id: "G1", scope: { tool: "pay", match: [], ceiling: [["amount", 200]] } };
     expect(verify(req(5, [issue(grant("G1")), n200, issue(grant("G1", 4))])).allowed).toBe(true);
     expect(verify(req(5, [issue(grant("G1")), issue(grant("G1", 2, 500)), { type: "revoke", at: 3, grant_id: "G1" }])).allowed).toBe(false);
+  });
+  test("re-issued id keeps each issuance's own snapshot; proof names the issuance and its scope", () => {
+    const g1 = grant("G1"), g2 = { ...grant("G1", 2), expires_at: 3 };
+    const r = req(3, [issue(g1), issue(g2)]);
+    r.snapshots = { "G1@0": { "INV-1": "old" }, "G1@2": { "INV-1": materialDigest(r.object_state!, r.material_fields) } };
+    expect(verify(r).allowed).toBe(false); // G1@2 expired at 3; G1@0's snapshot predates the change
+    r.t = 2;
+    const ok = verify(r);
+    expect(ok.allowed).toBe(true);
+    if (!ok.allowed) throw new Error(ok.reason);
+    expect(ok.proof.issued_at).toBe(2);
+    expect(ok.proof.scope).toEqual(g2.scope);
   });
 });

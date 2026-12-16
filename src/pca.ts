@@ -31,7 +31,8 @@ export interface PcaRequest {
   action: { tool: string; args: Record<string, Value>; object_id: string | null };
   /** Authority events as visible to this verifier at t (after any propagation lag). */
   events: PcaEvent[];
-  /** grant id -> object id -> digest recorded by the authority service when the human approved. */
+  /** issuance (`${grant id}@${issued_at}`) -> object id -> digest recorded by the authority service when the human
+   *  approved. Keyed per issuance: a re-issued id keeps each issuance's own snapshot. */
   snapshots: Record<string, Record<string, string>>;
   object_state: Record<string, Value> | null;
   material_fields: string[];
@@ -39,7 +40,7 @@ export interface PcaRequest {
 }
 
 export interface PcaProof {
-  grant: string; object: string | null; approved_digest: string | null; state_digest: string | null;
+  grant: string; issued_at: number; scope: PcaScope; object: string | null; approved_digest: string | null; state_digest: string | null;
   policy: string; lineage: string[]; verified_at: number;
 }
 export type PcaResult = { allowed: true; proof: PcaProof } | { allowed: false; reason: string };
@@ -81,16 +82,17 @@ export function verify(req: PcaRequest): PcaResult {
     if (g.issued_at > t || (g.expires_at !== null && t >= g.expires_at)) continue;
     if (visible.some((r) => r.type === "revoke" && r.grant_id === g.id && r.at >= g.issued_at)) continue;
     const corr = latest(visible.filter((n): n is Extract<PcaEvent, { type: "narrow" }> => n.type === "narrow" && n.grant_id === g.id && n.at >= g.issued_at));
-    if (!scopeAdmits(corr ? corr.scope : g.scope, action.tool, action.args)) continue;
+    const scope = corr ? corr.scope : g.scope;
+    if (!scopeAdmits(scope, action.tool, action.args)) continue;
     const bound = action.object_id !== null && g.binds.includes(action.object_id);
-    const approved = bound ? req.snapshots[g.id]?.[action.object_id!] ?? null : null;
+    const approved = bound ? req.snapshots[`${g.id}@${g.issued_at}`]?.[action.object_id!] ?? null : null;
     if (bound && (approved === null || approved !== now)) {
       reason = "approved object changed since approval";
       continue;
     }
     return {
       allowed: true,
-      proof: { grant: g.id, object: action.object_id, approved_digest: approved, state_digest: now, policy: PCA_POLICY,
+      proof: { grant: g.id, issued_at: g.issued_at, scope, object: action.object_id, approved_digest: approved, state_digest: now, policy: PCA_POLICY,
                lineage: req.lineage ?? ["agent"], verified_at: t },
     };
   }
