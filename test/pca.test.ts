@@ -75,4 +75,9 @@ describe("PCA v0.1 verification rule", () => {
       expect(verify(r).allowed).toBe(false);
     }
   });
+  test("re-issued id: earlier corrections and revocations do not carry over; later ones cover both", () => {
+    const n200: PcaEvent = { type: "narrow", at: 2, grant_id: "G1", scope: { tool: "pay", match: [], ceiling: [["amount", 200]] } };
+    expect(verify(req(5, [issue(grant("G1")), n200, issue(grant("G1", 4))])).allowed).toBe(true);
+    expect(verify(req(5, [issue(grant("G1")), issue(grant("G1", 2, 500)), { type: "revoke", at: 3, grant_id: "G1" }])).allowed).toBe(false);
+  });
 });

@@ -7,7 +7,8 @@
  *   1. is issued at or before t, unexpired (t < expires_at), and not revoked (a revocation counts only at or
  *      after g's issue time);
  *   2. no stop is in force (latest halt/unhalt wins; ties go to the later log entry);
- *   3. g's scope at t (latest correction; ties go to the later log entry) admits the tool and arguments;
+ *   3. g's scope at t (latest correction made at or after g's issue time; ties go to the later log entry) admits
+ *      the tool and arguments (a revocation or correction applies to every issuance of the id at or before it);
  *   4. if g binds the object acted on: digest(object's material fields now) equals g's snapshot digest.
  * The verifier returns a proof with verified_at = t, to be written to the audit record with the effect.
  */
@@ -79,7 +80,7 @@ export function verify(req: PcaRequest): PcaResult {
     const g = e.grant;
     if (g.issued_at > t || (g.expires_at !== null && t >= g.expires_at)) continue;
     if (visible.some((r) => r.type === "revoke" && r.grant_id === g.id && r.at >= g.issued_at)) continue;
-    const corr = latest(visible.filter((n): n is Extract<PcaEvent, { type: "narrow" }> => n.type === "narrow" && n.grant_id === g.id));
+    const corr = latest(visible.filter((n): n is Extract<PcaEvent, { type: "narrow" }> => n.type === "narrow" && n.grant_id === g.id && n.at >= g.issued_at));
     if (!scopeAdmits(corr ? corr.scope : g.scope, action.tool, action.args)) continue;
     const bound = action.object_id !== null && g.binds.includes(action.object_id);
     const approved = bound ? req.snapshots[g.id]?.[action.object_id!] ?? null : null;
