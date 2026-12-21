@@ -135,7 +135,9 @@ const research = guard(fw, "fetch_url", fetchUrl, { session: "researcher" });
 
 **Across processes and agents (A2A).** `fw.issueToken(child)` returns a token signed with HMAC-SHA256 that carries the lineage, the grant chain and the trust state. Another firewall configured with the same `delegationKey` calls `adopt(token)` and enforces the same limits. Forged, re-signed and expired tokens are refused. Counts made on the receiving side do not flow back to the issuer, so give remote delegates a `maxCalls` grant.
 
-Every delegation, granted or refused, is an entry in the audit hash chain.
+Token issuance includes current ancestor limits and the issuer's exact `allowedCalls`. A stopped session cannot issue a token. Re-adopting a token with the same lineage retains counters and can only add constraints and exposure. A token is a snapshot. Later stops or restrictions are not pushed to other processes. Use short lifetimes and deliver updated tokens through trusted host code. The payload is signed and readable, so keep sensitive arguments out of exported tokens.
+
+Every delegation, granted or refused, is an entry in the audit hash chain when auditing is enabled.
 
 ## MCP gateway
 
@@ -220,6 +222,8 @@ const runShell = guard(fw, "run_shell", ({ command }) => exec(command), {
 });
 ```
 
+When you supply an approval callback, `guard()` snapshots the JSON arguments before checking them and gives the approver a separate copy. After approval it checks for a denial again immediately before calling the tool. A stop, expired grant or newly restricted parent can still block the call. A late denial adds an audit entry and the request consumes only one call from the budget. This check cannot interrupt a tool already running.
+
 `fw.check({ tool, input }, { session })` returns the decision without running anything, if you'd rather handle it yourself. Call `fw.inspect(tool, output, { session })` on tool outputs to scan them for injections and taint the session. See [`examples/guarded-agent.ts`](examples/guarded-agent.ts).
 
 ### Scope calls to a task
@@ -234,6 +238,58 @@ const getTicket = guard(fw, "get_ticket", ({ id }) => tickets.get(id));
 ```
 
 This option applies to SDK-created firewalls. The host owns tool argument validation, routing, and the scope for each task. Calls in scope can repeat, subject to the firewall's limits. Use application-level idempotency for actions that should happen only once. The design draws on capability-based tool enforcement and recent evidence that a monitor's inputs can themselves carry prompt injections. [CaMeL](https://arxiv.org/abs/2503.18813) · [Agent-as-a-Proxy, revised November 2026](https://arxiv.org/abs/2602.05066v3)
+
+### Bind the destination while letting the agent draft text
+
+Use one SDK firewall per task. In this example the application chooses the ticket and recipient. The model can supply only the draft body and must repeat the fixed values exactly.
+
+```ts
+const fw = new Firewall({
+  taskActions: [{
+    tool: "send_email",
+    fixed: { to: ticket.customerEmail, ticket: ticket.id },
+    text: { body: 2048 },
+    ready: session => reviews.isCurrent(session, ticket.id),
+  }],
+});
+const send = guard(fw, "send_email", deliver, { session: taskId, approve: askReviewer });
+```
+
+- Each action matches one exact tool name and a complete JSON object. All fields are required. Extra fields such as `cc` are denied. Nested fixed values must match exactly. Text limits count UTF-8 bytes.
+- A call must match at least one action. An empty list denies everything. If you also configure `allowedCalls`, both lists restrict the call. Policy, detectors and delegation grants still apply.
+- Supply `ready` from trusted host state. It must be synchronous, read-only and safe to repeat on preview and after approval. Only literal `true` passes. A thrown exception fails closed. Keep transaction checks and idempotency at the destination.
+- Use text slots only for inert content. Length limits cannot verify truth, confidentiality or meaning. Keep commands, URLs, recipients and other authority-bearing values fixed. Validate content separately.
+- Local delegates use the same firewall. Token export is disabled for these tasks because a remote process cannot reproduce host callbacks. For the SDK MCP gateway pass the firewall as `fw` and use qualified names such as `mcp__mail__send_email`.
+
+Run `warden eval-actions` for a paired, offline regression check. It inspects simulated outbox writes and exits nonzero for a missed authorized draft or an unauthorized write in the scoped arm. Both arms use an always-approving reviewer. No email is sent.
+
+The design adapts [AgentCap](https://arxiv.org/abs/2611.00729v2) and [IntentFlow](https://arxiv.org/abs/2611.30745). The evaluation follows the distinction between approval and completed effects in [Auditable Authorization](https://arxiv.org/abs/2611.19237).
+
+### Verify tool effects before continuing
+
+Pass `verify` to `guard()` for operations that need independent confirmation. Read the destination using a trusted client. Check the intended record, version and content. A tool's own success message alone cannot establish delivery.
+
+```ts
+const save = guard(fw, "save_draft", writeDraft, {
+  session: "writer",
+  approve: askReviewer,
+  verify: async (expected, result) => {
+    const stored = await drafts.read(expected.ticket);
+    return stored.version === result.version && stored.body === expected.body;
+  },
+});
+```
+
+The verifier receives a copy of the checked input, the tool result and an operation ID. Only literal `true` releases the result. A mismatch or verifier exception raises `WardenOutcomeError`. A tool exception propagates. Any of these failures can follow a real write. Check the destination before retrying. Use idempotency keys and atomic conditions at the destination for concurrent workflows.
+
+With an `AuditLog`, each tracked operation links to the original decision hash. The log records dispatch before calling the tool. An interrupted dispatch, tool error, failed lookup or mismatch stays unresolved. Raw results and verifier exceptions are excluded from execution entries. The original decision still includes redacted arguments.
+
+```sh
+bun examples/verified-workflow.ts
+warden audit outcomes /path/to/audit.jsonl
+```
+
+The example prints the audit path. It first blocks an early ticket closure, then verifies a draft on disk before allowing closure. The CLI verifies the audit chain with the same key settings as `warden audit verify` and reports verified, blocked and unresolved operations. It exits nonzero for a broken chain, unresolved operations or no tracked operations. Coverage is limited to SDK calls using `verify`. A blocked record means the wrapper withheld dispatch. It cannot rule out writes made elsewhere.
 
 ## Policy
 

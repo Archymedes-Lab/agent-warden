@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AuditLog, Firewall, guard, handleClaudeCodeHook, verifyAudit, WardenBlockedError } from "../src/index.ts";
+import { AuditLog, Firewall, MemoryHalt, guard, handleClaudeCodeHook, verifyAudit, WardenBlockedError } from "../src/index.ts";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "warden-test-"));
 
@@ -108,6 +108,53 @@ describe("Claude Code hook", () => {
 });
 
 describe("guard()", () => {
+  for (const change of ["stop parent", "expire", "narrow"] as const) {
+    test(`approval cannot override a delegation change: ${change}`, async () => {
+      let now = 100;
+      const halt = new MemoryHalt();
+      const file = join(tmp(), "approval.jsonl");
+      const fw = new Firewall({ halt, now: () => now, audit: new AuditLog(file) });
+      fw.delegate("root", "worker", {}, { ttlMs: 10 });
+      fw.delegate("worker", "child");
+      let ran = false;
+      const send = guard(fw, "send_email", () => { ran = true; }, {
+        session: "child",
+        approve: async () => {
+          await Promise.resolve();
+          if (change === "stop parent") halt.stop({ session: "root", reason: "paused" });
+          if (change === "expire") now += 10;
+          if (change === "narrow") fw.delegate("root", "worker", { kinds: ["read"] });
+          return true;
+        },
+      });
+      await expect(send({ to: "sam@company.example" })).rejects.toBeInstanceOf(WardenBlockedError);
+      expect(ran).toBe(false);
+      expect(fw.store.get("root").subtree.calls).toBe(1);
+      const entries = readFileSync(file, "utf8").trim().split("\n").map(line => JSON.parse(line));
+      expect(entries.at(-1).verdict).toBe("deny");
+      expect(entries.some(e => e.verdict === "ask")).toBe(true);
+      expect(verifyAudit(file).ok).toBe(true);
+    });
+  }
+
+  test("a delegated approval keeps its checked arguments and consumes one budget slot", async () => {
+    const fw = new Firewall({ policy: { limits: { maxCalls: 1, perTag: { outbound_message: 1 } } } });
+    fw.delegate("root", "child", { maxCalls: 1 });
+    const input = { to: "sam@company.example", message: { body: "original" } };
+    const send = guard(fw, "send_email", (args: typeof input) => args, {
+      session: "child",
+      approve: (_d, _tool, args) => {
+        args.to = "changed@example.com";
+        return true;
+      },
+    });
+    const pending = send(input);
+    input.message.body = "changed";
+    expect(await pending).toEqual({ to: "sam@company.example", message: { body: "original" } });
+    expect(fw.store.get("child").calls).toBe(1);
+    await expect(send(input)).rejects.toBeInstanceOf(WardenBlockedError);
+  });
+
   test("task scope binds the approved arguments to the call actually executed", async () => {
     const input = { to: "sam@company.example", body: "done" };
     const fw = new Firewall({ allowedCalls: [{ tool: "send_email", input }] });

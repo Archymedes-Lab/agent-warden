@@ -76,6 +76,8 @@ export interface NormalizedCall {
 }
 
 export interface Decision {
+  /** Hash of the decision entry when auditing is enabled. */
+  auditHash?: string;
   verdict: Verdict;
   /** Human-readable reasons, most severe first. */
   reasons: string[];
