@@ -30,3 +30,4 @@ export { scanToolMetadata, toolHash, metadataText, type McpTool, type MetadataSc
 export { MemoryPinStore, FilePinStore, approvePins, type PinStore, type PinState, type ToolPin } from "./mcp/pins.ts";
 export { runStdioGateway } from "./mcp/stdio.ts";
 export { scanPaths, scanFile, scanSkillText, supplyChainSeverity, shellLines, type ScanFinding, type ScanReport, type ScanOptions } from "./scan.ts";
+export { verify as verifyPca, materialDigest, scopeAdmits, PCA_POLICY, type PcaRequest, type PcaResult, type PcaProof, type PcaEvent, type PcaGrant, type PcaScope } from "./pca.ts";
