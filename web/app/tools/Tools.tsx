@@ -7,6 +7,7 @@ import { estimate, parseTrials } from "@/lib/halflife";
 import { verify, type Proof } from "@/lib/proof";
 import { buildSafetyCase, type SafetyCase, type Status } from "@/lib/safetycase";
 import { SAMPLE_AUDIT } from "@/data/sample";
+import { AssuranceTool } from "./Assurance";
 
 /** One tool by id; each has its own page under /tools/<id>/. */
 export function ToolView({ id }: { id: string }) {
@@ -15,6 +16,7 @@ export function ToolView({ id }: { id: string }) {
     case "forensics": return <ForensicsTool />;
     case "safetycase": return <SafetyCaseTool />;
     case "halflife": return <HalfLifeTool />;
+    case "assurance": return <AssuranceTool />;
     case "boundaries": return <BoundariesTool />;
     default: return null;
   }

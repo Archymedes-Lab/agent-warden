@@ -20,6 +20,7 @@ export const TOOLS: (NavItem & { id: string; framework: string })[] = [
   { id: "forensics", href: "/tools/forensics/", title: "Provenance forensics", framework: "Provenance Forensics", icon: "eye", blurb: "Diff an agent's report against the runtime record: hidden, phantom, misreported." },
   { id: "safetycase", href: "/tools/safetycase/", title: "Runtime safety case", framework: "Runtime Agent Safety Case", icon: "shield", blurb: "Regenerate a safety case from an audit log; one tampered line undermines it." },
   { id: "halflife", href: "/tools/halflife/", title: "Constraint half-life", framework: "Constraint Half-Life", icon: "chart", blurb: "Fit how fast a constraint decays per hop, with a confidence interval." },
+  { id: "assurance", href: "/tools/assurance/", title: "Evidence checker", framework: "ARCH Assurance", icon: "lock", blurb: "Check a signed evidence bundle in your browser: who approved what, what was refused, and whether anything was altered." },
   { id: "boundaries", href: "/tools/boundaries/", title: "Boundaries & OIL", framework: "Five Trust Boundaries · OIL", icon: "layers", blurb: "Score your weakest trust boundary and your oversight integrity level." },
 ];
 

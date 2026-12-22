@@ -1,0 +1,13 @@
+export { canon, digestOf, sha256, type Json } from "./canon.ts";
+export { generateKey, makeTrust, publicEntry, seal, signerFromPem, unseal, type Envelope, type Role, type Signer, type Trust, type TrustedKey } from "./dsse.ts";
+export { Authority, checkPolicy, type AssurancePolicy, type AuthorityEvent, type Permit, type PermitInput, type ToolRule } from "./authority.ts";
+export { Ledger, type Entry } from "./ledger.ts";
+export { Gate, type ActionRequest, type ActionResult, type ContextChange, type GatedTool, type GateOptions, type Outcome } from "./gate.ts";
+export { REASONS, type Reason } from "./reasons.ts";
+export { exportBundle, recordSbom, type Bundle, type Effect } from "./bundle.ts";
+export { readSbom, sbomFromLockfile } from "./sbom.ts";
+export { verifyBundle, type Verification, type VerifierTrust, type VerifyOptions } from "./verify.ts";
+export { reconstruct, reportHtml, reportMarkdown, type Incident } from "./report.ts";
+export { fromClaudeCode, fromGitHubActions, type AdaptedEvent } from "./adapters.ts";
+export { gateServer, verifierServer } from "./service.ts";
+export { benchAssurance, type AssuranceBench } from "./bench.ts";

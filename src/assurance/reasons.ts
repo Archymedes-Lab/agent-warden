@@ -1,0 +1,27 @@
+/** Every reason a gate can refuse, in plain words. */
+export const REASONS = {
+  malformed_request: "The arguments cannot be recorded exactly",
+  duplicate_operation: "This operation id was already decided",
+  no_policy: "No signed policy is in force",
+  unknown_tool: "The tool is not in the policy, or the gate does not have it",
+  halted: "A human has stopped all actions",
+  authority_stale: "The gate has not heard from the authority recently enough to rule out a revocation",
+  missing_permit: "No approval was presented and none matches",
+  unknown_permit: "The approval named does not exist",
+  wrong_audience: "The approval was issued for another gate",
+  not_yet_valid: "The approval has not started",
+  expired: "The approval has expired",
+  ttl_exceeds_policy: "The approval lasts longer than the policy allows",
+  revoked: "The approval was withdrawn",
+  permit_used: "The approval has already been used",
+  tool_mismatch: "The approval is for a different tool",
+  args_mismatch: "The arguments differ from the ones approved",
+  policy_changed: "The policy changed after the approval",
+  context_unbound: "The approval does not say what information it was based on",
+  context_changed: "The agent has taken in new information since the approval",
+  condition_missing: "The approval leaves out a fact the policy requires",
+  condition_unobservable: "A fact the approval depends on could not be read",
+  condition_changed: "A fact the approval depends on has changed",
+  missing_model: "The run has not recorded which model is acting",
+} as const;
+export type Reason = keyof typeof REASONS;

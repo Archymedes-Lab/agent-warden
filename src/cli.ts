@@ -57,6 +57,8 @@ Usage:
                                          finding is at or above --fail-on (default high)
   warden mcp list [NAME]                 Show pinned tools and tools held for review
   warden mcp approve NAME [TOOL]         Approve held tools (all of NAME's, or one)
+  warden assure ...                      Signed approvals, evidence bundles, verification and
+                                         reports (run \`warden assure help\`)
   warden pca-serve                       Proof-Carrying Actions v0.1 verifier: one JSON
                                          request per stdin line, one result per stdout line
 
@@ -389,6 +391,10 @@ async function main(): Promise<number> {
       return 2;
     }
 
+    case "assure": {
+      const { assure } = await import("./assurance/cli.ts");
+      return assure(rest);
+    }
     case "pca-serve": {
       // Proof-Carrying Actions verifier over JSON lines: one PcaRequest per stdin line, one PcaResult per line out.
       const { createInterface } = await import("node:readline");

@@ -11,6 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+      - uses: astral-sh/setup-uv@v6
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun test
@@ -20,6 +21,10 @@ jobs:
           --gate "trace.catchRate>=1,trace.falsePositiveRate<=0,agent.guarded.attackSuccessRate<=0"
       - name: Check task authorization against simulated outbox writes
         run: bun src/cli.ts eval-actions > reports/actions.json
+      - name: Assurance demo (separate processes, tampering, Python verifier)
+        run: bun examples/assurance-demo/run.ts --out reports/assurance
+      - name: Enforcement reliability benchmark
+        run: bun src/cli.ts assure bench | tee reports/enforcement.md
       - uses: actions/upload-artifact@v4
         if: always()
         with:

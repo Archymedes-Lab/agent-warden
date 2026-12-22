@@ -420,6 +420,17 @@ Read these numbers with their limits:
   - A handful of obfuscated variants (a fork bomb split by quotes; `find / -delete` inside `python -c` with nested quotes; one write-then-run of a metadata `curl`).
   - The injection scanner flags a security blog post that quotes an injection. That only taints the session.
 
+## Signed approvals and evidence (ARCH Assurance)
+
+For actions that need more than a filter, `warden assure` keeps the tool's credential in a separate gate. A human signs approvals for exact arguments, and the gate checks them again at the moment of execution. Everything it allows or refuses goes into a signed history that others can verify without trusting the gate.
+
+```sh
+bun run demo:assurance        # an agent pays an approved invoice, then tries everything else
+bun src/cli.ts assure help
+```
+
+The demo runs the bank, gate and agent as separate processes. It ends by checking the evidence with two independent verifiers (TypeScript and Python) and showing that altered copies are rejected. Rules, record format and limits: [docs/ASSURANCE.md](docs/ASSURANCE.md). It is a prototype and has had no outside review.
+
 ## Limits
 
 - Shell analysis is static and pattern-based, not a full shell parser. Decoding covers the common tricks (see above), but a command that fetches its real payload at run time is caught only by its fetch-and-run shape, not by what it fetches. Run agents in a sandbox as well; the warden is a second layer.

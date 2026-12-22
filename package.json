@@ -25,11 +25,17 @@
     "./evals/anthropic": {
       "types": "./dist/evals/models/anthropic.d.ts",
       "import": "./dist/evals/models/anthropic.js"
+    },
+    "./assurance": {
+      "types": "./dist/assurance/index.d.ts",
+      "import": "./dist/assurance/index.js"
     }
   },
   "files": [
     "dist",
     "corpus",
+    "verifiers",
+    "docs",
     "bench/blind-benign",
     "README.md",
     "SECURITY.md",
@@ -43,7 +49,8 @@
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "eval": "bun src/cli.ts eval",
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/cli.js"
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/cli.js",
+    "demo:assurance": "bun examples/assurance-demo/run.ts"
   },
   "peerDependencies": {
     "@anthropic-ai/sdk": ">=1.0.0"
