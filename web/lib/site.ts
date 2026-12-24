@@ -13,6 +13,8 @@ export interface NavItem {
   blurb?: string;
   icon?: IconName;
   children?: NavItem[];
+  /** Served by its own Worker on this domain, so it needs a full page load and is not in this export. */
+  separate?: boolean;
 }
 
 export const TOOLS: (NavItem & { id: string; framework: string })[] = [
@@ -37,6 +39,7 @@ export const NAV: NavItem[] = [
     children: FRAMEWORKS.map((w) => ({ href: `/frameworks/${w.id}/`, title: w.title, blurb: w.oneLine })),
   },
   { href: "/tools/", title: "Tools", icon: "tool", blurb: "Working instruments that run in your browser.", children: TOOLS.map(({ href, title, blurb }) => ({ href, title, blurb })) },
+  { href: "/shadows/", title: "Shadows of Intelligence", icon: "nodes", separate: true, blurb: "Draft, synthetic scenarios as a 3D model: change an assumption or safeguard and see which outcomes it reaches." },
   { href: "/method/", title: "Method", icon: "compass", blurb: "How Orion and cdm chose the agenda, with caveats." },
   { href: "/about/", title: "About", icon: "info", blurb: "The lab, its principles and how to contribute." },
 ];

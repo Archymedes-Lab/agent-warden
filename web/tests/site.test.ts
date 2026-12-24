@@ -71,7 +71,7 @@ describe.if(existsSync(out))("built site links", () => {
     for (const f of html) {
       for (const m of readFileSync(f, "utf8").matchAll(/href="(\/[^"#?]*)/g)) {
         const h = m[1]!;
-        if (h.startsWith("/_next/")) continue;
+        if (h.startsWith("/_next/") || pages.some((p) => p.separate && p.href === h)) continue;
         const target = h.endsWith("/") ? path.join(out, h, "index.html") : path.join(out, h);
         if (!existsSync(target) && !existsSync(target + ".html")) broken.push(`${path.relative(out, f)} → ${h}`);
       }
@@ -79,7 +79,8 @@ describe.if(existsSync(out))("built site links", () => {
     expect(broken).toEqual([]);
   });
   test("every site-map page was exported, plus sitemap and robots", () => {
-    for (const p of pages) expect(existsSync(path.join(out, p.href, "index.html"))).toBe(true);
+    for (const p of pages) expect(existsSync(path.join(out, p.href, "index.html"))).toBe(!p.separate);
+    expect(readFileSync(path.join(out, "sitemap.xml"), "utf8")).not.toContain("/shadows/"); // a draft, not for indexing
     expect(readFileSync(path.join(out, "sitemap.xml"), "utf8")).toContain("https://safety.archymedes.xyz/tools/halflife/");
     expect(existsSync(path.join(out, "robots.txt"))).toBe(true);
   });

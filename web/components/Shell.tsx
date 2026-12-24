@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { GITHUB, NAV, breadcrumbs, isActive, search } from "@/lib/site";
+import { GITHUB, NAV, breadcrumbs, isActive, search, type NavItem } from "@/lib/site";
 import { version } from "@/lib/release";
 import { Icon, Logo } from "./ui";
 
@@ -34,13 +34,14 @@ function Sidebar({ path }: { path: string }) {
         <ul className="side-nav">
           {NAV.map((item) => {
             const active = isActive(item.href, path);
+            const Item = item.separate ? "a" : Link;
             return (
               <li key={item.href}>
-                <Link href={item.href} className={`side-item${active ? " on" : ""}`} aria-current={path === item.href ? "page" : undefined}>
+                <Item href={item.href} className={`side-item${active ? " on" : ""}`} aria-current={path === item.href ? "page" : undefined}>
                   <Icon name={item.icon ?? "chevron"} size={18} />
                   <span>{item.title}</span>
                   {item.children && <em className="count">{item.children.length}</em>}
-                </Link>
+                </Item>
                 {item.children && active && (
                   <ul className="side-sub">
                     {item.children.map((c) => (
@@ -103,7 +104,7 @@ function CommandSearch() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   useEffect(() => setSel(0), [q]);
-  const go = (href: string) => { setQ(""); input.current?.blur(); router.push(href); };
+  const go = ({ href, separate }: NavItem) => { setQ(""); input.current?.blur(); if (separate) window.location.assign(href); else router.push(href); };
   return (
     <div className="cmd" role="search">
       <Icon name="search" size={16} />
@@ -113,7 +114,7 @@ function CommandSearch() {
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") { e.preventDefault(); setSel((s) => Math.min(s + 1, results.length - 1)); }
           if (e.key === "ArrowUp") { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)); }
-          if (e.key === "Enter" && results[sel]) go(results[sel]!.href);
+          if (e.key === "Enter" && results[sel]) go(results[sel]!);
           if (e.key === "Escape") input.current?.blur();
         }}
       />
@@ -122,7 +123,7 @@ function CommandSearch() {
         <ul className="cmd-list" id="cmd-list" role="listbox">
           {results.length === 0 && <li className="none">No page matches “{q}”</li>}
           {results.map((r, i) => (
-            <li key={r.href} role="option" aria-selected={i === sel} className={i === sel ? "sel" : undefined} onMouseDown={(e) => { e.preventDefault(); go(r.href); }} onMouseEnter={() => setSel(i)}>
+            <li key={r.href} role="option" aria-selected={i === sel} className={i === sel ? "sel" : undefined} onMouseDown={(e) => { e.preventDefault(); go(r); }} onMouseEnter={() => setSel(i)}>
               <span className="cmd-trail">{r.trail.length > 1 ? r.trail.slice(0, -1).map((t) => t.title).join(" / ") : "Page"}</span>
               <strong>{r.title}</strong>
               {r.blurb && <span className="cmd-blurb">{r.blurb}</span>}
